@@ -232,19 +232,33 @@
       };
     };
 
+    let defaultJsonAutoLoaded = false;
+
     window.loadExternalSeedData = async function() {
       if (EXTERNAL_SEED_DATA) return EXTERNAL_SEED_DATA;
-      try {
-        const resp = await fetch(SEED_DATA_URL, { cache: 'no-store' });
-        if (!resp.ok) throw new Error('HTTP ' + resp.status);
-        const parsed = await resp.json();
-        if (parsed && typeof parsed === 'object') {
-          EXTERNAL_SEED_DATA = parsed;
-          return EXTERNAL_SEED_DATA;
+      // 1) Tenta carregar data/seed-data.json diretamente via fetch (funciona em HTTP/HTTPS)
+      if (window.location.protocol !== 'file:') {
+        try {
+          const resp = await fetch(SEED_DATA_URL, { cache: 'no-store' });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          const parsed = await resp.json();
+          const src = parsed && parsed.data ? parsed.data : parsed;
+          if (src && typeof src === 'object' && Array.isArray(src.users)) {
+            EXTERNAL_SEED_DATA = src;
+            defaultJsonAutoLoaded = true;
+            return EXTERNAL_SEED_DATA;
+          }
+        } catch (e) {
+          console.warn('Não foi possível ler ./data/seed-data.json via fetch:', e);
         }
-      } catch (e) {
-        console.warn('Não foi possível carregar ./data/seed-data.json (sirva via servidor HTTP local, ex.: Live Server ou python -m http.server):', e);
       }
+      // 2) Fallback automático para file:// usando ./data/seed-data.js (espelho de data/seed-data.json sem bloqueio CORS)
+      if (window.SISDIARIAS_SEED_DATA && Array.isArray(window.SISDIARIAS_SEED_DATA.users)) {
+        EXTERNAL_SEED_DATA = JSON.parse(JSON.stringify(window.SISDIARIAS_SEED_DATA));
+        defaultJsonAutoLoaded = true;
+        return EXTERNAL_SEED_DATA;
+      }
+      defaultJsonAutoLoaded = false;
       return null;
     };
 
@@ -345,6 +359,20 @@
       adjustments = Array.isArray(src.adjustments) ? src.adjustments : seed.adjustments;
     };
 
+    // =========================================================================
+    // 3B. PERSISTÊNCIA DIRETA EM ARQUIVO JSON LOCAL (FILE SYSTEM ACCESS API)
+    //     + RECONEXÃO AUTOMÁTICA VIA INDEXEDDB + FALLBACK PARA SELEÇÃO MANUAL
+    // =========================================================================
+    const FS_HANDLE_DB_NAME = 'sisdiarias_fs_handles_db';
+    const FS_HANDLE_STORE_NAME = 'handles';
+    const FS_HANDLE_KEY = 'primary_json';
+
+    let localJsonFileHandle = null;
+    let savedPendingJsonHandle = null;
+    let localJsonSaveTimer = null;
+    let localJsonSaveInFlight = false;
+    let localJsonPendingSave = false;
+
     window.getSerializableState = function() {
       return {
         systemConfig,
@@ -358,12 +386,408 @@
       };
     };
 
-    window.saveDB = function() {
+    window.openFsHandleDB = function() {
+      return new Promise((resolve, reject) => {
+        if (typeof window.indexedDB === 'undefined') {
+          resolve(null);
+          return;
+        }
+        try {
+          const req = window.indexedDB.open(FS_HANDLE_DB_NAME, 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(FS_HANDLE_STORE_NAME)) {
+              db.createObjectStore(FS_HANDLE_STORE_NAME);
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } catch (e) {
+          resolve(null);
+        }
+      });
+    };
+
+    window.saveJsonHandleToIndexedDB = async function(handle) {
+      try {
+        const db = await window.openFsHandleDB();
+        if (!db) return;
+        await new Promise((resolve) => {
+          const tx = db.transaction(FS_HANDLE_STORE_NAME, 'readwrite');
+          tx.objectStore(FS_HANDLE_STORE_NAME).put(handle, FS_HANDLE_KEY);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        });
+      } catch (e) {}
+    };
+
+    window.loadJsonHandleFromIndexedDB = async function() {
+      try {
+        const db = await window.openFsHandleDB();
+        if (!db) return null;
+        return await new Promise((resolve) => {
+          const tx = db.transaction(FS_HANDLE_STORE_NAME, 'readonly');
+          const req = tx.objectStore(FS_HANDLE_STORE_NAME).get(FS_HANDLE_KEY);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        });
+      } catch (e) {
+        return null;
+      }
+    };
+
+    window.clearJsonHandleFromIndexedDB = async function() {
+      try {
+        const db = await window.openFsHandleDB();
+        if (!db) return;
+        await new Promise((resolve) => {
+          const tx = db.transaction(FS_HANDLE_STORE_NAME, 'readwrite');
+          tx.objectStore(FS_HANDLE_STORE_NAME).delete(FS_HANDLE_KEY);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        });
+      } catch (e) {}
+    };
+
+    window.applyLoadedJsonObject = function(parsed, sourceName = 'seed-data.json') {
+      const src = parsed && parsed.data ? parsed.data : parsed;
+      if (!src || !Array.isArray(src.users)) {
+        return false;
+      }
+      EXTERNAL_SEED_DATA = JSON.parse(JSON.stringify(src));
+      window.applyStateObject(src);
+      window.saveDB(true);
+      window.applyBrandTheme();
+
+      if (currentUser) {
+        const refreshed = users.find(u => u.id === currentUser.id || u.login === currentUser.login);
+        if (refreshed) currentUser = refreshed;
+        window.syncShellWithUserAndPermissions();
+        window.navigateTo(currentView);
+      }
+      return true;
+    };
+
+    window.tryAutoReconnectSavedJsonHandle = async function() {
+      const handle = await window.loadJsonHandleFromIndexedDB();
+      if (!handle) return false;
+      try {
+        const rwPerm = typeof handle.queryPermission === 'function'
+          ? await handle.queryPermission({ mode: 'readwrite' })
+          : 'granted';
+
+        if (rwPerm === 'granted') {
+          const file = await handle.getFile();
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          if (window.applyLoadedJsonObject(parsed, handle.name)) {
+            localJsonFileHandle = handle;
+            savedPendingJsonHandle = null;
+            return true;
+          }
+        } else {
+          // Navegador exige um clique do usuário para renovar permissão de escrita após recarregar
+          savedPendingJsonHandle = handle;
+          const rPerm = typeof handle.queryPermission === 'function'
+            ? await handle.queryPermission({ mode: 'read' })
+            : 'prompt';
+          if (rPerm === 'granted') {
+            const file = await handle.getFile();
+            const text = await file.text();
+            const parsed = JSON.parse(text);
+            window.applyLoadedJsonObject(parsed, handle.name);
+          }
+        }
+      } catch (e) {
+        // Arquivo foi movido ou removido; limpa o handle antigo para permitir nova seleção
+        await window.clearJsonHandleFromIndexedDB();
+        savedPendingJsonHandle = null;
+      }
+      return false;
+    };
+
+    window.reconnectSavedJsonHandle = async function() {
+      if (!savedPendingJsonHandle) {
+        return window.connectLocalJsonFile();
+      }
+      try {
+        const perm = typeof savedPendingJsonHandle.requestPermission === 'function'
+          ? await savedPendingJsonHandle.requestPermission({ mode: 'readwrite' })
+          : 'granted';
+        if (perm !== 'granted') {
+          window.showToast('Permissão de escrita não concedida. Você pode selecionar outro arquivo JSON.', 'warning');
+          return;
+        }
+        const file = await savedPendingJsonHandle.getFile();
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        if (!window.applyLoadedJsonObject(parsed, savedPendingJsonHandle.name)) {
+          window.showToast('O arquivo JSON salvo não possui uma base válida.', 'error');
+          return;
+        }
+        localJsonFileHandle = savedPendingJsonHandle;
+        savedPendingJsonHandle = null;
+        window.closeJsonMissingModal();
+        window.updateLocalJsonConnectionUI(`JSON conectado: ${localJsonFileHandle.name} (gravação automática)`);
+        window.showToast(`Reconexão automática concluída com "${localJsonFileHandle.name}"!`, 'success');
+      } catch (e) {
+        savedPendingJsonHandle = null;
+        await window.clearJsonHandleFromIndexedDB();
+        window.connectLocalJsonFile();
+      }
+    };
+
+    window.openJsonMissingModal = function(customMessage = null) {
+      const msgEl = document.getElementById('jmm-message');
+      if (msgEl && customMessage) {
+        msgEl.innerHTML = customMessage;
+      }
+      document.getElementById('json-missing-modal')?.classList.remove('hidden');
+    };
+
+    window.closeJsonMissingModal = function() {
+      document.getElementById('json-missing-modal')?.classList.add('hidden');
+    };
+
+    window.selectJsonFromMissingModal = function() {
+      window.closeJsonMissingModal();
+      if (savedPendingJsonHandle) {
+        window.reconnectSavedJsonHandle();
+      } else {
+        window.connectLocalJsonFile();
+      }
+    };
+
+    window.handleFallbackLocalJsonFile = function(e) {
+      const file = e.target?.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const parsed = JSON.parse(String(ev.target?.result || ''));
+          if (!window.applyLoadedJsonObject(parsed, file.name)) {
+            window.showToast('O arquivo JSON selecionado não possui uma base válida do SisDiárias.', 'error');
+            return;
+          }
+          window.closeJsonMissingModal();
+          window.updateLocalJsonConnectionUI(`JSON carregado: ${file.name} (cache local ativo)`);
+          window.showToast(`Base "${file.name}" carregada! Como este navegador não permite sobrescrever arquivos direto no disco, use "Baixar Backup JSON" para exportar alterações.`, 'success');
+        } catch (err) {
+          window.showToast('Erro ao ler o arquivo JSON selecionado.', 'error');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    };
+
+    window.updateLocalJsonConnectionUI = function(customHeaderText = null) {
+      const headerEl = document.getElementById('header-persistence-status');
+      const loginStatusEl = document.getElementById('login-json-status');
+      const loginHintEl = document.getElementById('login-json-hint');
+      const loginHintTextEl = document.getElementById('login-json-hint-text');
+      const loginHintBtnEl = document.getElementById('login-json-hint-btn');
+      const backupStatusEl = document.getElementById('backup-json-connection-status');
+      const btnFlush = document.getElementById('btn-flush-local-json');
+      const btnDisconnect = document.getElementById('btn-disconnect-local-json');
+
+      const hasUsersLoaded = Array.isArray(users) && users.length > 0;
+
+      if (localJsonFileHandle) {
+        const fileName = localJsonFileHandle.name || 'seed-data.json';
+        if (loginHintEl) loginHintEl.classList.add('hidden');
+        if (headerEl) headerEl.textContent = customHeaderText || `JSON conectado: ${fileName} (gravação automática)`;
+        if (loginStatusEl) loginStatusEl.textContent = `JSON: ${fileName}`;
+        if (backupStatusEl) {
+          backupStatusEl.innerHTML = `Conectado ao arquivo <strong>${fileName}</strong>. Todas as alterações realizadas no sistema estão sendo gravadas automaticamente neste JSON.`;
+        }
+        if (btnFlush) btnFlush.classList.remove('hidden');
+        if (btnDisconnect) btnDisconnect.classList.remove('hidden');
+      } else if (savedPendingJsonHandle) {
+        const pendingName = savedPendingJsonHandle.name || 'seed-data.json';
+        if (loginHintEl) {
+          loginHintEl.classList.remove('hidden');
+          if (loginHintTextEl) {
+            loginHintTextEl.innerHTML = `Arquivo <strong>${pendingName}</strong> encontrado no histórico. Clique em <strong>Reconectar JSON</strong> para reativar a gravação automática.`;
+          }
+          if (loginHintBtnEl) {
+            loginHintBtnEl.textContent = 'Reconectar JSON';
+            loginHintBtnEl.onclick = () => window.reconnectSavedJsonHandle();
+          }
+        }
+        if (headerEl) headerEl.textContent = customHeaderText || `Clique para reconectar ${pendingName} (gravação automática)`;
+        if (loginStatusEl) loginStatusEl.textContent = `Reconectar ${pendingName}`;
+        if (backupStatusEl) {
+          backupStatusEl.innerHTML = `Arquivo <strong>${pendingName}</strong> pronto para reconexão. Clique em <strong>Conectar JSON</strong> para autorizar novamente a gravação automática.`;
+        }
+        if (btnFlush) btnFlush.classList.add('hidden');
+        if (btnDisconnect) btnDisconnect.classList.add('hidden');
+      } else if (defaultJsonAutoLoaded) {
+        if (loginHintEl) loginHintEl.classList.add('hidden');
+        if (headerEl) headerEl.textContent = customHeaderText || 'data/seed-data.json carregado — Clique para ativar gravação no arquivo';
+        if (loginStatusEl) loginStatusEl.textContent = 'data/seed-data.json (Ativar gravação)';
+        if (backupStatusEl) {
+          backupStatusEl.innerHTML = 'Base carregada automaticamente de <code>data/seed-data.json</code> (modo leitura + cache local). Clique em <strong>Conectar JSON</strong> e selecione o arquivo para gravar alterações diretamente nele.';
+        }
+        if (btnFlush) btnFlush.classList.add('hidden');
+        if (btnDisconnect) btnDisconnect.classList.add('hidden');
+      } else {
+        if (loginHintEl) {
+          loginHintEl.classList.toggle('hidden', hasUsersLoaded);
+          if (loginHintTextEl) {
+            loginHintTextEl.innerHTML = 'Não foi possível conectar automaticamente a <code>data/seed-data.json</code>. Selecione o arquivo JSON desejado para carregar a base.';
+          }
+          if (loginHintBtnEl) {
+            loginHintBtnEl.textContent = 'Selecionar JSON';
+            loginHintBtnEl.onclick = () => window.connectLocalJsonFile();
+          }
+        }
+        if (headerEl) headerEl.textContent = customHeaderText || 'Persistência local ativa — Selecionar JSON';
+        if (loginStatusEl) loginStatusEl.textContent = 'Selecionar JSON Local';
+        if (backupStatusEl) {
+          backupStatusEl.innerHTML = 'Arquivo padrão <code>data/seed-data.json</code> não conectado para escrita. Clique em <strong>Conectar JSON</strong> para selecionar o arquivo desejado ou crie um novo JSON.';
+        }
+        if (btnFlush) btnFlush.classList.add('hidden');
+        if (btnDisconnect) btnDisconnect.classList.add('hidden');
+      }
+    };
+
+    window.flushStateToLocalJsonFile = async function(showFeedback = false) {
+      if (!localJsonFileHandle) return;
+      if (localJsonSaveInFlight) {
+        localJsonPendingSave = true;
+        return;
+      }
+      localJsonSaveInFlight = true;
+      localJsonPendingSave = false;
+      const fileName = localJsonFileHandle.name || 'seed-data.json';
+      try {
+        window.updateLocalJsonConnectionUI(`Salvando em ${fileName}...`);
+        const writable = await localJsonFileHandle.createWritable();
+        const jsonText = JSON.stringify(window.getSerializableState(), null, 2);
+        await writable.write(jsonText);
+        await writable.close();
+        const hora = new Date().toLocaleTimeString('pt-BR');
+        window.updateLocalJsonConnectionUI(`JSON conectado: ${fileName} (salvo às ${hora})`);
+        if (showFeedback) {
+          window.showToast(`Dados salvos no arquivo ${fileName}!`, 'success');
+        }
+      } catch (e) {
+        console.error('Erro ao gravar no arquivo JSON local:', e);
+        window.updateLocalJsonConnectionUI(`Erro ao salvar em ${fileName} (cache local ativo)`);
+        if (showFeedback) {
+          window.showToast('Não foi possível gravar no arquivo JSON. Verifique a permissão de escrita.', 'error');
+        }
+      } finally {
+        localJsonSaveInFlight = false;
+        if (localJsonPendingSave) {
+          window.flushStateToLocalJsonFile(false);
+        }
+      }
+    };
+
+    window.scheduleLocalJsonSave = function() {
+      if (!localJsonFileHandle) return;
+      if (localJsonSaveTimer) clearTimeout(localJsonSaveTimer);
+      localJsonSaveTimer = setTimeout(() => {
+        window.flushStateToLocalJsonFile(false);
+      }, 300);
+    };
+
+    window.connectLocalJsonFile = async function() {
+      if (savedPendingJsonHandle && !localJsonFileHandle) {
+        return window.reconnectSavedJsonHandle();
+      }
+      if (typeof window.showOpenFilePicker !== 'function') {
+        const fallbackInput = document.getElementById('fallback-local-json-input');
+        if (fallbackInput) {
+          fallbackInput.click();
+          return;
+        }
+        window.showToast('Seu navegador não suporta seleção direta para gravação (use Chrome ou Edge).', 'warning');
+        return;
+      }
+      try {
+        const [handle] = await window.showOpenFilePicker({
+          multiple: false,
+          types: [{
+            description: 'Base de Dados JSON (SisDiárias)',
+            accept: { 'application/json': ['.json'] }
+          }]
+        });
+        if (!handle) return;
+
+        if (typeof handle.requestPermission === 'function') {
+          const perm = await handle.requestPermission({ mode: 'readwrite' });
+          if (perm !== 'granted') {
+            window.showToast('Permissão de escrita negada para o arquivo JSON.', 'warning');
+            return;
+          }
+        }
+
+        const file = await handle.getFile();
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        if (!window.applyLoadedJsonObject(parsed, handle.name)) {
+          window.showToast('O arquivo JSON selecionado não possui uma base válida do SisDiárias.', 'error');
+          return;
+        }
+
+        localJsonFileHandle = handle;
+        savedPendingJsonHandle = null;
+        await window.saveJsonHandleToIndexedDB(handle);
+        window.closeJsonMissingModal();
+        window.updateLocalJsonConnectionUI(`JSON conectado: ${handle.name} (gravação automática)`);
+        window.showToast(`Arquivo "${handle.name}" conectado! Todas as alterações serão salvas nele automaticamente.`, 'success');
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        console.error(err);
+        window.showToast('Erro ao abrir o arquivo JSON selecionado.', 'error');
+      }
+    };
+
+    window.createNewLocalJsonFile = async function() {
+      if (typeof window.showSaveFilePicker !== 'function') {
+        window.showToast('Seu navegador não suporta criação direta de arquivo (use Chrome ou Edge). Use "Baixar Backup JSON".', 'warning');
+        return;
+      }
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: 'seed-data.json',
+          types: [{
+            description: 'Base de Dados JSON (SisDiárias)',
+            accept: { 'application/json': ['.json'] }
+          }]
+        });
+        if (!handle) return;
+        localJsonFileHandle = handle;
+        savedPendingJsonHandle = null;
+        await window.saveJsonHandleToIndexedDB(handle);
+        await window.flushStateToLocalJsonFile(true);
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        console.error(err);
+        window.showToast('Erro ao criar novo arquivo JSON.', 'error');
+      }
+    };
+
+    window.disconnectLocalJsonFile = async function() {
+      localJsonFileHandle = null;
+      savedPendingJsonHandle = null;
+      if (localJsonSaveTimer) clearTimeout(localJsonSaveTimer);
+      await window.clearJsonHandleFromIndexedDB();
+      window.updateLocalJsonConnectionUI();
+      window.showToast('Arquivo JSON desconectado. Os dados continuam salvos no localStorage.', 'info');
+    };
+
+    window.saveDB = function(skipFileWrite = false) {
       try {
         const dataToSave = window.getSerializableState();
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave));
       } catch (e) {
         // Fallback silencioso em memória quando localStorage estiver bloqueado
+      }
+      if (!skipFileWrite) {
+        window.scheduleLocalJsonSave();
       }
     };
 
@@ -373,12 +797,12 @@
         const rawText = window.localStorage.getItem(STORAGE_KEY);
         if (!rawText) {
           window.applyStateObject(seed);
-          window.saveDB();
+          window.saveDB(true);
           return;
         }
         const parsed = JSON.parse(rawText);
         window.applyStateObject(parsed);
-        window.saveDB();
+        window.saveDB(true);
       } catch (e) {
         window.applyStateObject(seed);
       }
@@ -723,7 +1147,7 @@
       }
     };
 
-    window.navigateTo = function(viewId) {
+    window.navigateTo = function(viewId, options = {}) {
       const allowedViewMap = {
         dashboard: window.hasPermission('dashboard'),
         'nova-solicitacao': true,
@@ -768,6 +1192,10 @@
       if (pSub) pSub.textContent = tSub;
 
       if (viewId === 'dashboard') window.renderDashboard();
+      if (viewId === 'nova-solicitacao' && !options.skipNewTripInit) {
+        window.openNewTripForm();
+        return;
+      }
       if (viewId === 'ajustes_valores') window.initAdjustmentsView();
       if (viewId === 'solicitacoes') window.renderTripsList();
       if (viewId === 'calendario') window.initCalendarView();
@@ -997,7 +1425,7 @@
     // =========================================================================
     window.openNewTripForm = function(existingTrip = null) {
       editingTripId = existingTrip ? existingTrip.id : null;
-      window.navigateTo('nova-solicitacao');
+      window.navigateTo('nova-solicitacao', { skipNewTripInit: true });
 
       const canEditId = window.hasPermission('editar_id_viagem');
       const canEmitOthers = window.hasPermission('emitir_terceiros');
@@ -1062,7 +1490,9 @@
       const benSelect = document.getElementById('req-beneficiary');
       const benBadge = document.getElementById('ben-field-badge');
       const benHint = document.getElementById('ben-field-hint');
-      const activeUsers = users.filter(u => u.ativo || (existingTrip && u.id === existingTrip.beneficiaryId));
+      const activeUsers = users
+        .filter(u => u.ativo !== false || (existingTrip && u.id === existingTrip.beneficiaryId))
+        .sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
 
       if (benSelect) {
         if (canEmitOthers) {
@@ -1070,7 +1500,7 @@
           benSelect.disabled = false;
           benSelect.className = 'w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold outline-none';
           if (benBadge) { benBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800'; benBadge.textContent = 'Seleção Liberada'; }
-          if (benHint) benHint.textContent = 'Selecione qualquer colaborador ativo da empresa.';
+          if (benHint) benHint.textContent = `Selecione qualquer colaborador ativo da empresa (${activeUsers.length} disponíveis).`;
         } else {
           benSelect.innerHTML = `<option value="${currentUser.id}">${currentUser.nome} — ${currentUser.setor}</option>`;
           benSelect.disabled = true;
@@ -1078,7 +1508,9 @@
           if (benBadge) { benBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700'; benBadge.textContent = 'Travado no Usuário'; }
           if (benHint) benHint.textContent = 'Emissão permitida exclusivamente para o próprio solicitante.';
         }
-        benSelect.value = existingTrip ? existingTrip.beneficiaryId : currentUser.id;
+        const preferredBenId = existingTrip ? existingTrip.beneficiaryId : currentUser.id;
+        const existsInOptions = Array.from(benSelect.options).some(opt => opt.value === preferredBenId);
+        benSelect.value = existsInOptions ? preferredBenId : (benSelect.options[0]?.value || currentUser.id);
       }
       window.onReqBeneficiaryChange();
 
@@ -1415,10 +1847,15 @@
         : '';
       const selectedRouteNote = showVehicleSection ? String(document.getElementById('req-route-note')?.value || '').trim() : '';
 
+      const canEmitOthersSubmit = window.hasPermission('emitir_terceiros');
+      const selectedBeneficiaryId = canEmitOthersSubmit
+        ? (document.getElementById('req-beneficiary')?.value || currentUser.id)
+        : currentUser.id;
+
       const tripData = {
         id: editingTripId || 'trip-' + Date.now(),
         codigo: String(document.getElementById('req-identifier')?.value || '').trim(),
-        beneficiaryId: document.getElementById('req-beneficiary')?.value || currentUser.id,
+        beneficiaryId: selectedBeneficiaryId,
         creatorId: currentUser.id,
         startDate: document.getElementById('req-start-date')?.value || window.toISODateLocal(new Date()),
         endDate: document.getElementById('req-end-date')?.value || window.toISODateLocal(new Date()),
@@ -4810,6 +5247,8 @@
         window.updateIdentifierConfigPreview();
       } else if (currentSettingsTab === 'rbac') {
         window.renderRBACMatrix();
+      } else if (currentSettingsTab === 'backup') {
+        window.updateLocalJsonConnectionUI();
       } else if (currentSettingsTab === 'brand') {
         const b = systemConfig.brand;
         const sysEl = document.getElementById('wl-system-name');
@@ -5077,15 +5516,37 @@
     // 17. INICIALIZAÇÃO SEGURA DO SISTEMA
     // =========================================================================
     (async function bootSystem() {
+      let autoReconnectedHandle = false;
       try {
-        await window.loadExternalSeedData();
+        autoReconnectedHandle = await window.tryAutoReconnectSavedJsonHandle();
       } catch (e) {}
-      try {
-        window.loadDB();
-      } catch (e) {
-        window.applyStateObject(window.cloneInitialSeedData());
+
+      if (!autoReconnectedHandle) {
+        try {
+          await window.loadExternalSeedData();
+        } catch (e) {}
+        try {
+          window.loadDB();
+        } catch (e) {
+          window.applyStateObject(window.cloneInitialSeedData());
+        }
       }
+
       try {
         window.applyBrandTheme();
       } catch (e) {}
+      try {
+        window.updateLocalJsonConnectionUI();
+      } catch (e) {}
+
+      // Se há um arquivo JSON previamente conectado aguardando renovação de permissão de escrita,
+      // ou se a base padrão não foi encontrada, oferece o seletor/reconexão logo na abertura.
+      const hasUsersLoaded = Array.isArray(users) && users.length > 0;
+      if (!autoReconnectedHandle && savedPendingJsonHandle) {
+        window.openJsonMissingModal(
+          `O arquivo <code class="px-1.5 py-0.5 rounded bg-slate-100 font-mono font-bold text-slate-900">${savedPendingJsonHandle.name || 'seed-data.json'}</code> já está vinculado. Clique abaixo para autorizar a gravação automática nesta sessão.`
+        );
+      } else if (!autoReconnectedHandle && !defaultJsonAutoLoaded && !hasUsersLoaded) {
+        window.openJsonMissingModal();
+      }
     })();

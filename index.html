@@ -131,15 +131,31 @@
             <span>Acesso exclusivo para colaboradores cadastrados internamente. Solicite criação ou alteração de senha ao Administrador.</span>
           </div>
 
+          <div id="login-json-hint" class="hidden p-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-[11px] flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-start gap-2 flex-1 min-w-[200px]">
+              <i class="fa-solid fa-folder-open text-amber-600 mt-0.5"></i>
+              <span id="login-json-hint-text">Não foi possível conectar automaticamente a <code>data/seed-data.json</code>. Selecione o arquivo JSON desejado para carregar a base.</span>
+            </div>
+            <button type="button" id="login-json-hint-btn" onclick="window.connectLocalJsonFile()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold shrink-0 transition">
+              Selecionar JSON
+            </button>
+          </div>
+
           <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
             <span class="inline-flex items-center gap-1.5 font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg">
               <i class="fa-solid fa-flask text-amber-600"></i>
               Ambiente de Homologação • v12.0
             </span>
-            <button type="button" onclick="window.openCredentialsModal()" class="text-brand hover:underline font-semibold flex items-center gap-1">
-              <i class="fa-solid fa-key"></i>
-              <span>Credenciais de Teste</span>
-            </button>
+            <div class="flex flex-wrap items-center gap-3">
+              <button type="button" onclick="window.connectLocalJsonFile()" class="text-emerald-700 hover:underline font-semibold flex items-center gap-1" title="Selecionar arquivo JSON local para leitura e gravação automática">
+                <i class="fa-solid fa-file-code"></i>
+                <span id="login-json-status">Conectar JSON Local</span>
+              </button>
+              <button type="button" onclick="window.openCredentialsModal()" class="text-brand hover:underline font-semibold flex items-center gap-1">
+                <i class="fa-solid fa-key"></i>
+                <span>Credenciais de Teste</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -163,10 +179,10 @@
               Cota Combustível Vigente: <strong id="header-fuel-rate" class="text-amber-300">R$ 100,00</strong>
             </span>
           </div>
-          <div class="flex items-center gap-1.5 text-emerald-300 font-semibold">
+          <button type="button" onclick="window.connectLocalJsonFile()" title="Clique para conectar um arquivo JSON local (gravação automática sem servidor)" class="flex items-center gap-1.5 text-emerald-300 hover:text-emerald-200 font-semibold transition cursor-pointer">
             <i class="fa-solid fa-database"></i>
-            <span>Persistência local ativa (sisdiarias_v12_db)</span>
-          </div>
+            <span id="header-persistence-status">Persistência local ativa — Conectar JSON</span>
+          </button>
         </div>
       </div>
 
@@ -1413,6 +1429,37 @@
                 <p class="text-xs text-slate-500">Exporte a base homologada para compartilhar com outros testadores, importe um arquivo JSON ou restaure os dados originais da planilha.</p>
               </div>
 
+              <div class="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 flex flex-wrap items-center justify-between gap-4">
+                <div class="space-y-1">
+                  <div class="flex items-center gap-2">
+                    <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-600 text-white text-xs">
+                      <i class="fa-solid fa-hard-drive"></i>
+                    </span>
+                    <h3 class="text-xs font-extrabold text-emerald-950 uppercase">Gravação Automática em Arquivo JSON (Sem Servidor / Sem Backend)</h3>
+                  </div>
+                  <p id="backup-json-connection-status" class="text-[11px] text-emerald-900">
+                    Nenhum arquivo JSON conectado no momento. Conecte o <code>data/seed-data.json</code> (ou crie um novo arquivo) no Chrome/Edge para salvar todas as alterações automaticamente no disco.
+                  </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" onclick="window.connectLocalJsonFile()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-folder-open"></i>
+                    <span>Conectar JSON</span>
+                  </button>
+                  <button type="button" onclick="window.createNewLocalJsonFile()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-900 border border-emerald-300 text-xs font-bold transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-file-circle-plus"></i>
+                    <span>Criar Novo JSON</span>
+                  </button>
+                  <button type="button" id="btn-flush-local-json" onclick="window.flushStateToLocalJsonFile(true)" class="hidden px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Salvar Agora</span>
+                  </button>
+                  <button type="button" id="btn-disconnect-local-json" onclick="window.disconnectLocalJsonFile()" class="hidden px-3 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold transition">
+                    Desconectar
+                  </button>
+                </div>
+              </div>
+
               <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col justify-between gap-4">
                   <div>
@@ -2062,8 +2109,42 @@
   </div>
 
   <!-- ===================================================================== -->
+  <!-- MODAL 13: ARQUIVO JSON NÃO ENCONTRADO AUTOMATICAMENTE                 -->
+  <!-- ===================================================================== -->
+  <div id="json-missing-modal" class="no-print fixed inset-0 z-[60] hidden overflow-y-auto bg-slate-900/75 backdrop-blur-xs p-3 sm:p-5">
+    <div class="max-w-md mx-auto bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-12">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-bold text-sm flex items-center gap-2">
+          <i class="fa-solid fa-folder-open text-amber-300"></i>
+          <span>Selecionar Base de Dados JSON</span>
+        </h3>
+        <button type="button" onclick="window.closeJsonMissingModal()" class="text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-6 space-y-4 text-xs">
+        <p id="jmm-message" class="text-slate-700 leading-relaxed">
+          Não foi possível conectar automaticamente ao arquivo esperado <code class="px-1.5 py-0.5 rounded bg-slate-100 font-mono font-bold text-slate-900">data/seed-data.json</code>.
+        </p>
+        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-[11px] leading-relaxed">
+          Selecione manualmente o arquivo <strong>data/seed-data.json</strong> (ou outro arquivo <code>.json</code> da base) para carregar os dados e ativar a gravação automática no disco.
+        </div>
+        <div class="flex flex-wrap justify-end gap-2 pt-2">
+          <button type="button" onclick="window.closeJsonMissingModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-semibold text-slate-700">Agora não</button>
+          <button type="button" onclick="window.selectJsonFromMissingModal()" class="px-5 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold flex items-center gap-1.5">
+            <i class="fa-solid fa-file-code"></i>
+            <span>Selecionar Arquivo JSON</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Input oculto de fallback para seleção de JSON em navegadores sem showOpenFilePicker -->
+  <input type="file" id="fallback-local-json-input" accept=".json,application/json" onchange="window.handleFallbackLocalJsonFile(event)" class="hidden" />
+
+  <!-- ===================================================================== -->
   <!-- 3. JAVASCRIPT COMPLETO, AUTÔNOMO E REVISADO (ESCOPO GLOBAL)          -->
   <!-- ===================================================================== -->
+  <script src="./data/seed-data.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>

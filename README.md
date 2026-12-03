@@ -1,28 +1,13 @@
-# SisDiárias (v15.0) — Base com Dados em JSON
+# SisDiárias (v15.0) — Base em JSON (Sem Servidor / Sem Backend)
 
-Aplicação web corporativa de gestão de diárias em Alagoas com **HTML, CSS, JavaScript e dados de teste em JSON** separados para facilitar manutenção e testes locais, preservando integralmente o layout, cores e funcionalidades da versão oficial **v15.0**.
+## Como funciona o carregamento automático ao abrir `index.html`
 
-## Estrutura de Arquivos
-
-- `index.html` — Estrutura HTML das telas e dos 12 modais (mantém `<style id="dynamic-print-orientation">` para alternância Paisagem/Retrato na impressão).
-- `css/styles.css` — Variáveis CSS White-Label, scrollbar e regras `@media print`.
-- `js/app.js` — Lógica completa da aplicação (SHA-256, RBAC, cálculos, CRUD, calendário, relatórios, espelhos oficiais e persistência em `localStorage`).
-- `data/seed-data.json` — Base inicial de testes em JSON (84 municípios de Alagoas, setores, veículos, usuários com senha `123456`, viagens e devoluções/ressarcimentos).
-
-## Como Executar para Testes
-
-Como o sistema carrega `./data/seed-data.json` via `fetch()`, abra a pasta `sisdiarias-v15` por meio de qualquer servidor HTTP local:
-
-- **VS Code:** extensão *Live Server* (clique com o botão direito em `index.html` → *Open with Live Server*).
-- **Python:**
-  ```bash
-  python -m http.server 8080
-  ```
-  Acesse `http://localhost:8080`.
-- **Node.js:**
-  ```bash
-  npx serve .
-  ```
+1. **Leitura automática imediata (inclusive via duplo clique `file://`):**
+   - Em servidor HTTP/HTTPS, carrega automaticamente `data/seed-data.json`.
+   - Ao abrir diretamente via `file://` (sem servidor), o navegador bloqueia `fetch()` em arquivos locais por política CORS; por isso o projeto inclui `data/seed-data.js` (espelho de `data/seed-data.json`), garantindo o carregamento automático imediato da base sem erro.
+2. **Gravação automática no arquivo `data/seed-data.json` (Chrome / Edge):**
+   - Por regra de segurança de todos os navegadores, nenhuma página web pode sobrescrever arquivos no disco sem uma autorização explícita do usuário (1 clique).
+   - Clique em **Conectar JSON Local** e selecione `data/seed-data.json`. A partir daí, todas as alterações são gravadas automaticamente no arquivo e o vínculo fica salvo no `IndexedDB` para reconexão em 1 clique nas próximas sessões.
 
 ## Credenciais Iniciais de Teste (senha: `123456`)
 

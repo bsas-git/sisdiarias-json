@@ -1,0 +1,2069 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SisDiárias — Gestão de Diárias Corporativas (v15.0)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome 6 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Regra dinâmica de orientação da página (@page) controlada pelo modal de impressão -->
+  <style id="dynamic-print-orientation">
+    @page { size: A4 portrait; margin: 12mm; }
+  </style>
+
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="antialiased min-h-screen flex flex-col">
+
+  <!-- Container de Notificações Toast -->
+  <div id="toast-container" class="no-print fixed top-4 right-4 z-[140] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- ===================================================================== -->
+  <!-- 1. TELA DE LOGIN ESTRITAMENTE INTERNA                                 -->
+  <!-- ===================================================================== -->
+  <div id="auth-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
+    <div class="max-w-4xl w-full bg-white rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 border border-slate-700/30">
+
+      <!-- Painel Esquerdo: Identidade Institucional White-Label -->
+      <div class="lg:col-span-5 bg-brand text-white p-8 flex flex-col justify-between relative overflow-hidden">
+        <div class="relative z-10 space-y-4">
+          <div id="auth-logo-container" class="w-16 h-16 rounded-2xl bg-white/15 flex items-center justify-center border border-white/20 overflow-hidden">
+            <i class="fa-solid fa-route text-2xl text-amber-300"></i>
+          </div>
+          <div>
+            <span class="inline-block text-[10px] font-extrabold uppercase tracking-widest px-2.5 py-1 rounded-full bg-white/15 text-amber-300 mb-2">
+              Portal Corporativo • Alagoas
+            </span>
+            <h1 id="auth-system-name" class="text-2xl font-extrabold tracking-tight">SisDiárias</h1>
+            <p id="auth-company-name" class="text-xs text-white/80 mt-1">Companhia de Infraestrutura e Serviços de Alagoas S/A</p>
+          </div>
+          <div class="pt-4 space-y-2.5">
+            <div class="p-3 rounded-xl bg-white/10 border border-white/15 flex items-center gap-2.5 text-xs">
+              <i class="fa-solid fa-shield-halved text-amber-300 w-4 text-center"></i>
+              <span>Autenticação protegida por SHA-256</span>
+            </div>
+            <div class="p-3 rounded-xl bg-white/10 border border-white/15 flex items-center gap-2.5 text-xs">
+              <i class="fa-solid fa-signature text-amber-300 w-4 text-center"></i>
+              <span>Assinatura eletrônica auditável</span>
+            </div>
+            <div class="p-3 rounded-xl bg-white/10 border border-white/15 flex items-center gap-2.5 text-xs">
+              <i class="fa-solid fa-users-gear text-amber-300 w-4 text-center"></i>
+              <span>Controle granular por perfil (RBAC)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="relative z-10 pt-8 border-t border-white/15 text-[11px] text-white/75 space-y-1">
+          <div id="auth-company-cnpj">CNPJ: 12.345.678/0001-99</div>
+          <div id="auth-company-address">Av. Fernandes Lima, 1200 — Farol, Maceió/AL</div>
+        </div>
+      </div>
+
+      <!-- Painel Direito: Formulário de Acesso Interno -->
+      <div class="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between">
+        <div>
+          <div class="mb-6">
+            <h2 class="text-xl font-extrabold text-slate-900">Acesso Restrito ao Sistema</h2>
+            <p class="text-xs text-slate-500 mt-1">Informe seu login ou CPF corporativo e sua senha pessoal.</p>
+          </div>
+
+          <form id="login-form" onsubmit="event.preventDefault(); window.handleLoginSubmit(event);" class="space-y-4">
+            <div>
+              <label for="login-username" class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Login ou CPF *</label>
+              <div class="relative">
+                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
+                  <i class="fa-solid fa-user text-xs"></i>
+                </span>
+                <input
+                  type="text"
+                  id="login-username"
+                  required
+                  autocomplete="username"
+                  placeholder="Ex: admin ou 000.000.000-00"
+                  class="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label for="login-password" class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Senha *</label>
+              <div class="relative">
+                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
+                  <i class="fa-solid fa-lock text-xs"></i>
+                </span>
+                <input
+                  type="password"
+                  id="login-password"
+                  required
+                  autocomplete="current-password"
+                  placeholder="Digite sua senha pessoal"
+                  class="w-full pl-10 pr-11 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                />
+                <button
+                  type="button"
+                  onclick="window.toggleLoginPasswordVisibility()"
+                  title="Exibir ou ocultar senha"
+                  class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-700"
+                >
+                  <i id="login-eye-icon" class="fa-solid fa-eye text-xs"></i>
+                </button>
+              </div>
+            </div>
+
+            <button type="submit" class="w-full py-3 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-bold shadow-lg transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-right-to-bracket"></i>
+              <span>Entrar no Sistema</span>
+            </button>
+
+            <div id="login-error" class="hidden p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs font-semibold flex items-center gap-2"></div>
+          </form>
+        </div>
+
+        <div class="mt-8 pt-4 border-t border-slate-200 space-y-3">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/90 text-[11px] text-slate-600 flex items-start gap-2">
+            <i class="fa-solid fa-shield-halved text-slate-500 mt-0.5"></i>
+            <span>Acesso exclusivo para colaboradores cadastrados internamente. Solicite criação ou alteração de senha ao Administrador.</span>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+            <span class="inline-flex items-center gap-1.5 font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg">
+              <i class="fa-solid fa-flask text-amber-600"></i>
+              Ambiente de Homologação • v12.0
+            </span>
+            <button type="button" onclick="window.openCredentialsModal()" class="text-brand hover:underline font-semibold flex items-center gap-1">
+              <i class="fa-solid fa-key"></i>
+              <span>Credenciais de Teste</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 2. APLICAÇÃO PRINCIPAL (TOPBAR FIXA + SIDEBAR + VIEWS)                -->
+  <!-- ===================================================================== -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col">
+
+    <!-- Barra Superior Fixa -->
+    <header class="no-print sticky top-0 z-40 bg-white/95 backdrop-blur-xs border-b border-slate-200 shadow-xs">
+      <div class="bg-slate-900 text-white px-4 py-1.5 text-[11px]">
+        <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold uppercase tracking-wider">
+              AMBIENTE DE HOMOLOGAÇÃO
+            </span>
+            <span class="text-slate-300 hidden md:inline">
+              Cota Combustível Vigente: <strong id="header-fuel-rate" class="text-amber-300">R$ 100,00</strong>
+            </span>
+          </div>
+          <div class="flex items-center gap-1.5 text-emerald-300 font-semibold">
+            <i class="fa-solid fa-database"></i>
+            <span>Persistência local ativa (sisdiarias_v12_db)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <button type="button" onclick="window.toggleMobileSidebar(true)" class="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 shrink-0">
+            <i class="fa-solid fa-bars"></i>
+          </button>
+          <div class="min-w-0">
+            <h1 id="page-title" class="text-sm sm:text-base font-extrabold text-slate-900 truncate">Nova Solicitação de Diária</h1>
+            <p id="page-subtitle" class="text-[11px] text-slate-500 truncate hidden sm:block">Preencha o roteiro, deslocamento e combustível extra</p>
+          </div>
+        </div>
+
+        <!-- Bloco Direito Sempre Visível: Avatar + Nome + Perfil + Botão Sair -->
+        <div class="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          <div class="flex items-center gap-2.5 bg-slate-50 border border-slate-200/90 px-2.5 py-1.5 rounded-2xl">
+            <div id="topbar-user-avatar" class="w-8 h-8 rounded-full bg-brand text-white text-xs font-extrabold flex items-center justify-center shrink-0 shadow-xs">
+              AD
+            </div>
+            <div class="hidden sm:block text-left leading-tight max-w-[210px]">
+              <div id="topbar-user-name" class="text-xs font-bold text-slate-900 truncate">Usuário</div>
+              <div class="mt-0.5">
+                <span id="topbar-user-role" class="inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-brand-soft text-brand uppercase">
+                  Perfil
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onclick="window.logout()"
+            title="Encerrar sessão e sair do sistema"
+            class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition flex items-center gap-1.5 shrink-0"
+          >
+            <i class="fa-solid fa-right-from-bracket"></i>
+            <span>Sair do sistema</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="flex-1 flex relative">
+      <!-- Backdrop Mobile -->
+      <div id="sidebar-backdrop" onclick="window.toggleMobileSidebar(false)" class="no-print fixed inset-0 bg-slate-900/50 z-30 hidden lg:hidden"></div>
+
+      <!-- Menu Lateral -->
+      <aside id="app-sidebar" class="no-print fixed lg:static inset-y-0 left-0 z-30 w-72 bg-white border-r border-slate-200 flex flex-col justify-between transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+        <div class="p-4 space-y-5 overflow-y-auto">
+          <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-3 min-w-0">
+              <div id="sidebar-logo-box" class="w-10 h-10 rounded-xl bg-brand text-white flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
+                <i class="fa-solid fa-route text-amber-300"></i>
+              </div>
+              <div class="min-w-0">
+                <div id="sidebar-system-name" class="text-sm font-extrabold text-slate-900 truncate">SisDiárias</div>
+                <div id="sidebar-company-short" class="text-[10px] text-slate-500 truncate">Infraestrutura AL</div>
+              </div>
+            </div>
+            <button type="button" onclick="window.toggleMobileSidebar(false)" class="lg:hidden p-1.5 text-slate-400 hover:text-slate-700">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+
+          <nav id="sidebar-nav" class="space-y-1"></nav>
+        </div>
+
+        <div class="p-4 border-t border-slate-100 text-[11px] text-slate-400 flex items-center justify-between">
+          <span>SisDiárias Corporativo</span>
+          <span class="font-mono font-semibold text-slate-500">v12.0</span>
+        </div>
+      </aside>
+
+      <!-- Área Principal -->
+      <div class="flex-1 flex flex-col min-w-0">
+        <main class="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto space-y-6">
+
+          <!-- ============================================================= -->
+          <!-- VIEW 1: DASHBOARD EXECUTIVO                                   -->
+          <!-- ============================================================= -->
+          <section id="view-dashboard" class="hidden space-y-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4" id="dashboard-kpis"></div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+                <h3 class="text-sm font-extrabold text-slate-900 mb-4 flex items-center gap-2">
+                  <i class="fa-solid fa-chart-column text-brand"></i> Investimento Líquido por Setor Solicitante (Válidas)
+                </h3>
+                <div id="dashboard-sector-bars" class="space-y-3"></div>
+              </div>
+
+              <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+                <h3 class="text-sm font-extrabold text-slate-900 mb-4 flex items-center gap-2">
+                  <i class="fa-solid fa-chart-pie text-brand"></i> Distribuição por Status & Destinos
+                </h3>
+                <div id="dashboard-status-summary" class="grid grid-cols-2 gap-2.5 mb-4"></div>
+                <div id="dashboard-top-cities" class="space-y-2"></div>
+              </div>
+            </div>
+
+            <!-- Painel de Devoluções e Ressarcimentos no Dashboard -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                  <i class="fa-solid fa-right-left text-brand"></i> Devoluções e Ressarcimentos Registrados (Ativos em Viagens Válidas)
+                </h3>
+                <button type="button" onclick="window.navigateTo('ajustes_valores')" class="text-xs font-bold text-brand hover:underline">
+                  Abrir Tela Exclusiva →
+                </button>
+              </div>
+              <div id="dashboard-adjustments-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+              <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                <i class="fa-solid fa-clock text-brand"></i> Últimas Solicitações Registradas
+              </h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                    <tr>
+                      <th class="p-3">Código</th>
+                      <th class="p-3">Beneficiário</th>
+                      <th class="p-3">Período</th>
+                      <th class="p-3 text-center">Devol./Ressarc.</th>
+                      <th class="p-3 text-right">Total Líquido</th>
+                      <th class="p-3 text-center">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dashboard-recent-trips" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============================================================= -->
+          <!-- VIEW 2: NOVA SOLICITAÇÃO DE DIÁRIA                            -->
+          <!-- ============================================================= -->
+          <section id="view-nova-solicitacao" class="hidden">
+            <div id="form-role-notice" class="mb-5 p-3.5 rounded-2xl border text-xs flex flex-wrap items-center justify-between gap-2"></div>
+
+            <form id="trip-request-form" onsubmit="event.preventDefault(); window.handleTripFormSubmit(event);" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+              <!-- Coluna Principal (8 cols) -->
+              <div class="lg:col-span-8 space-y-6">
+
+                <!-- BLOCO 1: IDENTIFICAÇÃO & BENEFICIÁRIO -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                  <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                      <span class="w-6 h-6 rounded-lg bg-brand text-white text-xs font-extrabold flex items-center justify-center">1</span>
+                      <h2 class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-800">Identificação da Viagem & Beneficiário</h2>
+                    </div>
+                    <span id="editing-mode-pill" class="hidden text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">Editando Solicitação</span>
+                  </div>
+
+                  <div class="p-5 space-y-4">
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+                      <div class="md:col-span-5">
+                        <label class="flex items-center justify-between text-xs font-bold text-slate-700 uppercase mb-1.5">
+                          <span>Identificador Único *</span>
+                          <span id="id-field-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full"></span>
+                        </label>
+                        <input type="text" id="req-identifier" required oninput="window.updateRequestSummary()" class="w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono font-bold outline-none transition" />
+                        <p id="id-field-hint" class="text-[11px] text-slate-500 mt-1"></p>
+                      </div>
+
+                      <div class="md:col-span-7">
+                        <label class="flex items-center justify-between text-xs font-bold text-slate-700 uppercase mb-1.5">
+                          <span>Funcionário Beneficiário *</span>
+                          <span id="ben-field-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full"></span>
+                        </label>
+                        <select id="req-beneficiary" onchange="window.onReqBeneficiaryChange()" class="w-full px-3.5 py-2.5 rounded-xl border text-sm font-semibold outline-none transition"></select>
+                        <p id="ben-field-hint" class="text-[11px] text-slate-500 mt-1"></p>
+                      </div>
+                    </div>
+
+                    <div id="req-beneficiary-bank-card" class="p-4 rounded-2xl bg-slate-50 border border-slate-200/90"></div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end">
+                      <div class="sm:col-span-4">
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Data de Saída *</label>
+                        <input type="date" id="req-start-date" required onchange="window.validateReqDates()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-medium bg-white" />
+                      </div>
+                      <div class="sm:col-span-4">
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Data de Retorno *</label>
+                        <input type="date" id="req-end-date" required onchange="window.validateReqDates()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-medium bg-white" />
+                      </div>
+                      <div class="sm:col-span-4">
+                        <div id="req-date-status" class="px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-2"></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- BLOCO 2: ROTEIRO DE DESTINOS E CÁLCULO DE DIÁRIAS -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                  <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                      <span class="w-6 h-6 rounded-lg bg-brand text-white text-xs font-extrabold flex items-center justify-center">2</span>
+                      <div>
+                        <h2 class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-800">Roteiro de Destinos e Cálculo de Diárias</h2>
+                        <p class="text-[11px] text-slate-500">Selecione um ou mais municípios ativos de Alagoas (Meia Diária 1x / Pernoite 2x)</p>
+                      </div>
+                    </div>
+                    <button type="button" onclick="window.addReqDestinationRow()" class="px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-bold transition flex items-center gap-1.5">
+                      <i class="fa-solid fa-circle-plus"></i>
+                      <span>Adicionar Destino</span>
+                    </button>
+                  </div>
+
+                  <div class="p-5 space-y-3">
+                    <div id="req-destinations-container" class="space-y-3"></div>
+                  </div>
+                </div>
+
+                <!-- BLOCO 3: DESLOCAMENTO & VEÍCULO (CONDICIONAL POR CONFIGURAÇÃO) -->
+                <div id="req-vehicle-section" class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                  <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                      <span class="w-6 h-6 rounded-lg bg-brand text-white text-xs font-extrabold flex items-center justify-center">3</span>
+                      <div>
+                        <h2 class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-800">Deslocamento & Veículo</h2>
+                        <p class="text-[11px] text-slate-500">Meio de transporte, frota utilizada e rota de deslocamento</p>
+                      </div>
+                    </div>
+                    <span class="px-2.5 py-0.5 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-extrabold uppercase">Logística</span>
+                  </div>
+
+                  <div class="p-5 space-y-4">
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+                      <div class="md:col-span-5">
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Meio de Deslocamento *</label>
+                        <select id="req-transport-mode" onchange="window.onReqTransportModeChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white">
+                          <option value="Veículo Oficial">Veículo Oficial (Frota Própria)</option>
+                          <option value="Veículo Próprio">Veículo Próprio do Servidor</option>
+                          <option value="Transporte Intermunicipal">Transporte Intermunicipal</option>
+                          <option value="Aéreo">Aéreo</option>
+                        </select>
+                      </div>
+
+                      <div id="req-official-vehicle-group" class="md:col-span-7">
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Veículo Oficial Cadastrado *</label>
+                        <select id="req-vehicle-id" onchange="window.onReqVehicleChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white"></select>
+                      </div>
+                    </div>
+
+                    <div id="req-vehicle-specs" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs"></div>
+
+                    <div>
+                      <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Observação / Rota de Deslocamento (Opcional)</label>
+                      <input type="text" id="req-route-note" placeholder="Ex: Saída da sede Maceió às 06h00 via BR-101 / AL-220..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- BLOCO 4: ADICIONAL DE COMBUSTÍVEL (ABASTECIMENTO EXTRA) -->
+                <div class="bg-white rounded-2xl border-2 border-amber-200 shadow-xs overflow-hidden">
+                  <div class="px-5 py-3.5 bg-amber-50/90 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                      <span class="w-6 h-6 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold flex items-center justify-center">4</span>
+                      <div>
+                        <h2 class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-amber-950">Adicional de Combustível (Abastecimento Extra)</h2>
+                        <p class="text-[11px] text-amber-800">Módulo financeiro independente com justificativa própria de abastecimento extra</p>
+                      </div>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full bg-amber-200/80 text-amber-950 text-[10px] font-extrabold uppercase flex items-center gap-1.5">
+                      <i class="fa-solid fa-gas-pump"></i> Cota Padrão: <span id="fuel-block-unit-badge">R$ 100,00</span>
+                    </span>
+                  </div>
+
+                  <div class="p-5 space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+                      <div class="sm:col-span-4">
+                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Valor Unitário Padrão da Cota</label>
+                        <div class="px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-sm font-extrabold text-slate-800 flex items-center justify-between">
+                          <span id="fuel-block-unit-display">R$ 100,00</span>
+                          <span class="text-[10px] font-semibold text-slate-500">REF. SISTEMA</span>
+                        </div>
+                      </div>
+
+                      <div class="sm:col-span-4">
+                        <label for="req-fuel-quotas" class="block text-[11px] font-bold text-amber-900 uppercase mb-1">
+                          Qtd. Cotas / Abastecimentos Extras
+                        </label>
+                        <input
+                          type="number"
+                          id="req-fuel-quotas"
+                          min="0"
+                          max="20"
+                          step="1"
+                          value="0"
+                          oninput="window.recalculateRequestTotals()"
+                          class="w-full px-3.5 py-2.5 rounded-xl border-2 border-amber-300 bg-white text-sm font-extrabold text-center text-slate-900 focus:border-amber-500 outline-none"
+                        />
+                        <p id="fuel-max-quotas-hint" class="text-[10px] text-slate-500 mt-1">Limite máximo: 10 cotas por viagem</p>
+                      </div>
+
+                      <div class="sm:col-span-4">
+                        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Subtotal Abastecimento Extra</label>
+                        <div class="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-base font-extrabold text-amber-900 text-right" id="fuel-block-subtotal">
+                          R$ 0,00
+                        </div>
+                      </div>
+                    </div>
+
+                    <div id="fuel-justification-wrapper" class="space-y-1.5">
+                      <label for="req-fuel-note" class="flex items-center justify-between text-xs font-bold text-amber-950 uppercase">
+                        <span>Justificativa Exclusiva do Abastecimento Extra</span>
+                        <span id="fuel-note-required-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Opcional</span>
+                      </label>
+                      <input
+                        type="text"
+                        id="req-fuel-note"
+                        maxlength="250"
+                        placeholder="Informe o motivo específico das cotas extras (ex.: rota longa, ausência de posto credenciado)..."
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-amber-300 bg-white text-xs sm:text-sm"
+                      />
+                    </div>
+                    <p id="fuel-justification-rule-info" class="text-[11px] text-amber-900/80 flex items-center gap-1.5">
+                      <i class="fa-solid fa-circle-info text-amber-600"></i>
+                      <span>Justificativa de abastecimento extra separada da justificativa da viagem.</span>
+                    </p>
+                  </div>
+                </div>
+
+                <!-- BLOCO 5: JUSTIFICATIVA DA VIAGEM E ANEXOS -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                  <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                      <span class="w-6 h-6 rounded-lg bg-brand text-white text-xs font-extrabold flex items-center justify-center">5</span>
+                      <div>
+                        <h2 class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-800">Justificativa da Viagem & Anexos</h2>
+                        <p class="text-[11px] text-slate-500">Finalidade institucional da viagem (até 500 caracteres) + comprovantes em PDF/imagem</p>
+                      </div>
+                    </div>
+                    <button type="button" onclick="window.navigateTo('ajustes_valores')" class="text-[11px] font-bold text-indigo-700 hover:underline">
+                      Devolução / Ressarcimento →
+                    </button>
+                  </div>
+
+                  <div class="p-5 space-y-4">
+                    <div>
+                      <div class="flex items-center justify-between mb-1.5">
+                        <label for="req-justification" class="text-xs font-bold text-slate-700 uppercase">Justificativa da Viagem *</label>
+                        <span id="req-just-counter" class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">0 / 500</span>
+                      </div>
+                      <textarea id="req-justification" rows="3" maxlength="500" required oninput="window.updateReqJustCounter()" placeholder="Descreva o objetivo e a necessidade institucional da viagem..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm resize-none"></textarea>
+                    </div>
+
+                    <div>
+                      <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Documentos Anexos (PDF, JPG, PNG)</label>
+                      <div onclick="document.getElementById('req-file-input').click()" class="cursor-pointer rounded-2xl border-2 border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/30 p-5 text-center transition">
+                        <input type="file" id="req-file-input" multiple accept=".pdf,image/jpeg,image/png" onchange="window.handleReqFileUpload(event)" class="hidden" />
+                        <i class="fa-solid fa-cloud-arrow-up text-2xl text-brand mb-1.5"></i>
+                        <p class="text-xs font-bold text-slate-800">Clique para anexar ofícios, convocações ou fotos</p>
+                      </div>
+                      <div id="req-attachments-list" class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Coluna Lateral Resumo Financeiro (4 cols) -->
+              <aside class="lg:col-span-4 space-y-4 lg:sticky lg:top-20">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+                    <div>
+                      <span class="text-[10px] font-bold uppercase tracking-wider text-amber-300 block">Consolidação</span>
+                      <h3 class="text-sm font-extrabold">Resumo da Solicitação</h3>
+                    </div>
+                    <i class="fa-solid fa-receipt text-slate-400"></i>
+                  </div>
+
+                  <div class="p-5 space-y-3.5 text-xs">
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                      <div class="flex justify-between">
+                        <span class="text-slate-500">Código:</span>
+                        <span id="sum-box-code" class="font-mono font-bold text-slate-900">-</span>
+                      </div>
+                      <div class="flex justify-between">
+                        <span class="text-slate-500">Beneficiário:</span>
+                        <span id="sum-box-ben" class="font-bold text-slate-800 truncate max-w-[175px]">-</span>
+                      </div>
+                      <div class="flex justify-between">
+                        <span class="text-slate-500">Período:</span>
+                        <span id="sum-box-dates" class="font-semibold text-slate-700">-</span>
+                      </div>
+                      <div id="sum-box-transport-row" class="flex justify-between">
+                        <span class="text-slate-500">Transporte:</span>
+                        <span id="sum-box-transport" class="font-semibold text-slate-700 truncate max-w-[175px]">-</span>
+                      </div>
+                    </div>
+
+                    <div class="space-y-2 pt-1">
+                      <div class="flex justify-between">
+                        <span class="text-slate-600">Meias Diárias:</span>
+                        <span id="sum-box-meias" class="font-bold text-slate-900">0 un.</span>
+                      </div>
+                      <div class="flex justify-between">
+                        <span class="text-slate-600">Pernoites:</span>
+                        <span id="sum-box-pernoites" class="font-bold text-slate-900">0 un.</span>
+                      </div>
+                      <div class="flex justify-between pt-2 border-t border-slate-100">
+                        <span class="font-semibold text-slate-700">Diárias:</span>
+                        <span id="sum-box-diarias-val" class="font-bold text-slate-900">R$ 0,00</span>
+                      </div>
+                      <div class="flex justify-between">
+                        <span class="font-semibold text-amber-800">Adicional de Combustível (<span id="sum-box-fuel-qtd">0</span>x):</span>
+                        <span id="sum-box-fuel-val" class="font-bold text-amber-800">R$ 0,00</span>
+                      </div>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-brand-soft border border-brand-soft flex items-center justify-between">
+                      <div>
+                        <span class="text-[10px] font-extrabold uppercase text-brand block">Total da Solicitação</span>
+                        <span class="text-[11px] text-slate-600">Diárias + Abastecimento Extra</span>
+                      </div>
+                      <div id="sum-box-total" class="text-2xl font-extrabold text-brand">R$ 0,00</div>
+                    </div>
+
+                    <div class="space-y-2 pt-2">
+                      <button type="submit" onclick="window.setFormSubmitMode('sign')" class="w-full py-3 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs sm:text-sm font-bold shadow-md transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-signature text-amber-300"></i>
+                        <span>Assinar e Enviar Pedido</span>
+                      </button>
+                      <button type="submit" onclick="window.setFormSubmitMode('draft')" class="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-floppy-disk text-slate-500"></i>
+                        <span>Salvar como Rascunho</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </aside>
+            </form>
+          </section>
+
+          <!-- ============================================================= -->
+          <!-- VIEW 2B: TELA EXCLUSIVA DE DEVOLUÇÃO OU RESSARCIMENTO         -->
+          <!-- ============================================================= -->
+          <section id="view-ajustes_valores" class="hidden space-y-6">
+            <div id="adj-role-banner" class="p-4 rounded-2xl border text-xs flex flex-wrap items-center justify-between gap-3"></div>
+            <div id="adj-kpi-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+
+            <!-- Formulário Exclusivo -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+              <div class="px-5 py-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-8 h-8 rounded-xl bg-indigo-500/25 border border-indigo-400/30 flex items-center justify-center text-amber-300">
+                    <i class="fa-solid fa-right-left"></i>
+                  </div>
+                  <div>
+                    <h2 class="text-sm font-extrabold">Nova Solicitação de Devolução ou Ressarcimento</h2>
+                    <p class="text-[11px] text-slate-300">Vincule a uma viagem ativa (Aguardando Diretoria ou Autorizada)</p>
+                  </div>
+                </div>
+                <span class="px-2.5 py-1 rounded-full bg-white/10 text-amber-300 text-[10px] font-extrabold uppercase">
+                  Assinatura Eletrônica Obrigatória
+                </span>
+              </div>
+
+              <form id="adjustment-request-form" onsubmit="event.preventDefault(); window.handleAdjustmentFormSubmit(event);" class="p-5 sm:p-6 space-y-5 text-xs">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                  <div class="lg:col-span-5">
+                    <label for="adj-beneficiary-select" class="flex items-center justify-between font-bold uppercase text-slate-700 mb-1.5">
+                      <span>Funcionário Beneficiário *</span>
+                      <span id="adj-ben-scope-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full"></span>
+                    </label>
+                    <select
+                      id="adj-beneficiary-select"
+                      onchange="window.onAdjustmentBeneficiaryChange()"
+                      class="w-full px-3.5 py-2.5 rounded-xl border text-sm font-semibold outline-none transition"
+                    ></select>
+                    <p id="adj-ben-hint" class="text-[11px] text-slate-500 mt-1"></p>
+                  </div>
+
+                  <div class="lg:col-span-7">
+                    <label for="adj-trip-select" class="flex items-center justify-between font-bold uppercase text-slate-700 mb-1.5">
+                      <span>Solicitação de Viagem Elegível *</span>
+                      <span id="adj-trip-eligible-count" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">0 elegíveis</span>
+                    </label>
+                    <select
+                      id="adj-trip-select"
+                      onchange="window.onAdjustmentTripChange()"
+                      class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold outline-none focus:border-indigo-500"
+                    ></select>
+                    <p class="text-[11px] text-slate-500 mt-1">
+                      Viagens com status <strong>Cancelada</strong>, <strong>Rejeitada</strong> ou <strong>Rascunho</strong> são automaticamente bloqueadas.
+                    </p>
+                  </div>
+                </div>
+
+                <div id="adj-selected-trip-card" class="hidden p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5"></div>
+
+                <div class="space-y-2">
+                  <label class="block font-bold uppercase text-slate-700">Tipo de Movimentação Financeira *</label>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label class="cursor-pointer">
+                      <input type="radio" name="adj-op-type" value="RESSARCIMENTO" checked onchange="window.onAdjustmentOpTypeChange()" class="peer sr-only" />
+                      <div class="p-4 rounded-2xl border-2 border-slate-200 peer-checked:border-emerald-600 peer-checked:bg-emerald-50/70 transition flex items-start justify-between gap-3">
+                        <div>
+                          <div class="text-sm font-extrabold text-emerald-900">Ressarcimento ao Solicitante (+)</div>
+                          <div class="text-[11px] text-emerald-800/85 mt-0.5">Reembolso de despesas extras comprovadas em viagem (pedágio, estacionamento, pernoite adicional). Soma ao líquido da viagem.</div>
+                        </div>
+                        <i class="fa-solid fa-circle-plus text-lg text-emerald-600 mt-0.5"></i>
+                      </div>
+                    </label>
+
+                    <label class="cursor-pointer">
+                      <input type="radio" name="adj-op-type" value="DEVOLUCAO" onchange="window.onAdjustmentOpTypeChange()" class="peer sr-only" />
+                      <div class="p-4 rounded-2xl border-2 border-slate-200 peer-checked:border-rose-600 peer-checked:bg-rose-50/70 transition flex items-start justify-between gap-3">
+                        <div>
+                          <div class="text-sm font-extrabold text-rose-900">Devolução à Empresa (-)</div>
+                          <div class="text-[11px] text-rose-800/85 mt-0.5">Restituição de valores de diárias ou cotas não utilizadas por retorno antecipado ou cancelamento parcial. Subtrai do líquido da viagem.</div>
+                        </div>
+                        <i class="fa-solid fa-circle-minus text-lg text-rose-600 mt-0.5"></i>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                  <div class="lg:col-span-4">
+                    <label for="adj-amount-input" id="adj-amount-label" class="block font-bold uppercase text-slate-700 mb-1.5">
+                      Valor do Ressarcimento (+ R$) *
+                    </label>
+                    <input
+                      type="number"
+                      id="adj-amount-input"
+                      min="0.01"
+                      step="0.01"
+                      required
+                      placeholder="0,00"
+                      oninput="window.updateAdjustmentPreviewImpact()"
+                      class="w-full px-3.5 py-2.5 rounded-xl border-2 border-indigo-300 bg-white text-base font-extrabold text-slate-900 outline-none focus:border-indigo-500"
+                    />
+                    <div id="adj-impact-preview" class="mt-2 p-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[11px] text-slate-700">
+                      Selecione uma viagem e informe o valor para simular o impacto líquido.
+                    </div>
+                  </div>
+
+                  <div class="lg:col-span-8 space-y-3">
+                    <div>
+                      <div class="flex items-center justify-between mb-1.5">
+                        <label for="adj-reason-textarea" class="font-bold uppercase text-slate-700">Especificação / Justificativa Detalhada *</label>
+                        <span id="adj-reason-counter" class="font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">0 / 400</span>
+                      </div>
+                      <textarea
+                        id="adj-reason-textarea"
+                        rows="3"
+                        maxlength="400"
+                        required
+                        oninput="window.updateAdjustmentReasonCounter()"
+                        placeholder="Descreva detalhadamente os fatos, comprovantes ou motivo da devolução/ressarcimento..."
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm resize-none"
+                      ></textarea>
+                    </div>
+
+                    <div>
+                      <label class="block font-bold uppercase text-slate-700 mb-1">Comprovantes Anexos (Opcional — PDF, JPG, PNG)</label>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="document.getElementById('adj-file-input').click()" class="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 font-bold text-slate-700 flex items-center gap-1.5">
+                          <i class="fa-solid fa-paperclip text-brand"></i>
+                          <span>Anexar Comprovante</span>
+                        </button>
+                        <input type="file" id="adj-file-input" multiple accept=".pdf,image/jpeg,image/png" onchange="window.handleAdjustmentFileUpload(event)" class="hidden" />
+                        <span class="text-[11px] text-slate-400">Recibos de pedágio, GRU de devolução, bilhetes, etc.</span>
+                      </div>
+                      <div id="adj-attachments-list" class="mt-2 flex flex-wrap gap-2"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="flex justify-end pt-3 border-t border-slate-100">
+                  <button type="submit" id="adj-submit-btn" class="px-6 py-3 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs sm:text-sm font-bold shadow-md transition flex items-center gap-2">
+                    <i class="fa-solid fa-signature text-amber-300"></i>
+                    <span>Assinar e Registrar Devolução / Ressarcimento</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Listagem Histórica de Devoluções e Ressarcimentos -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-list-check text-brand"></i>
+                    <span>Histórico de Devoluções e Ressarcimentos</span>
+                  </h3>
+                  <p id="adj-list-scope-subtitle" class="text-[11px] text-slate-500 mt-0.5">Registros vinculados às viagens elegíveis</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  <select id="adj-filter-type" onchange="window.renderAdjustmentsTable()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white">
+                    <option value="ALL">Todos os Tipos</option>
+                    <option value="RESSARCIMENTO">Somente Ressarcimentos (+)</option>
+                    <option value="DEVOLUCAO">Somente Devoluções (-)</option>
+                  </select>
+                  <select id="adj-filter-status" onchange="window.renderAdjustmentsTable()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white">
+                    <option value="ATIVO">Somente Ativos</option>
+                    <option value="ALL">Todos os Status</option>
+                    <option value="CANCELADO">Cancelados</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                    <tr>
+                      <th class="p-3">Protocolo Ajuste</th>
+                      <th class="p-3">Viagem Vinculada</th>
+                      <th class="p-3">Beneficiário</th>
+                      <th class="p-3">Tipo</th>
+                      <th class="p-3 text-right">Valor</th>
+                      <th class="p-3">Especificação</th>
+                      <th class="p-3 text-center">Status</th>
+                      <th class="p-3 text-right">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adj-history-tbody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============================================================= -->
+          <!-- VIEW 3: APROVAÇÃO DIRETORIA / MINHAS SOLICITAÇÕES             -->
+          <!-- ============================================================= -->
+          <section id="view-solicitacoes" class="hidden space-y-5">
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2 flex-1">
+                <input type="text" id="filter-trips-search" oninput="window.renderTripsList()" placeholder="Buscar por código, funcionário ou município..." class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs w-full sm:w-72" />
+                <select id="filter-trips-status" onchange="window.renderTripsList()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white">
+                  <option value="ALL">Todos os Status</option>
+                  <option value="RASCUNHO">Rascunho</option>
+                  <option value="AGUARDANDO_DIRETORIA">Aguardando Diretoria</option>
+                  <option value="AUTORIZADA">Autorizada</option>
+                  <option value="REJEITADA">Rejeitada</option>
+                  <option value="CANCELADA">Cancelada</option>
+                </select>
+              </div>
+              <button type="button" onclick="window.openNewTripForm()" class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-bold flex items-center gap-1.5">
+                <i class="fa-solid fa-plus"></i> Nova Solicitação
+              </button>
+            </div>
+
+            <div id="trips-cards-container" class="space-y-4"></div>
+          </section>
+
+          <!-- ============================================================= -->
+          <!-- VIEW 3A: CALENDÁRIO DE VIAGENS (MÊS / SEMANA / PERÍODO)       -->
+          <!-- ============================================================= -->
+          <section id="view-calendario" class="hidden space-y-5">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                <div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                      <i class="fa-solid fa-calendar-days text-brand"></i>
+                      <span>Calendário Corporativo de Viagens</span>
+                    </h2>
+                    <span id="cal-sector-scope-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-brand-soft text-brand">
+                      Setor: -
+                    </span>
+                  </div>
+                  <p class="text-[11px] text-slate-500 mt-0.5">Acompanhe as viagens marcadas por mês, semana ou período customizado.</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  <!-- Botão de Impressão / Geração PDF Oficial do Calendário -->
+                  <button
+                    type="button"
+                    onclick="window.openCalendarPrintModal()"
+                    class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition flex items-center gap-2"
+                  >
+                    <i class="fa-solid fa-print text-amber-300"></i>
+                    <span>Imprimir / Gerar PDF do Calendário</span>
+                  </button>
+
+                  <div class="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200">
+                    <button type="button" onclick="window.setCalendarViewMode('MONTH')" data-cal-mode="MONTH" class="cal-mode-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-brand text-white shadow-2xs">
+                      Mês
+                    </button>
+                    <button type="button" onclick="window.setCalendarViewMode('WEEK')" data-cal-mode="WEEK" class="cal-mode-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-700 hover:text-slate-900">
+                      Semana
+                    </button>
+                    <button type="button" onclick="window.setCalendarViewMode('PERIOD')" data-cal-mode="PERIOD" class="cal-mode-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-700 hover:text-slate-900">
+                      Período
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                <div id="cal-nav-controls" class="md:col-span-5 flex items-center gap-2">
+                  <button type="button" onclick="window.navigateCalendarPeriod(-1)" title="Anterior" class="p-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700">
+                    <i class="fa-solid fa-chevron-left text-xs"></i>
+                  </button>
+                  <div id="cal-current-period-label" class="flex-1 text-center px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-extrabold text-slate-900 capitalize">
+                    Novembro 2026
+                  </div>
+                  <button type="button" onclick="window.navigateCalendarPeriod(1)" title="Próximo" class="p-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700">
+                    <i class="fa-solid fa-chevron-right text-xs"></i>
+                  </button>
+                  <button type="button" onclick="window.jumpCalendarToday()" class="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-bold text-slate-700">
+                    Hoje
+                  </button>
+                </div>
+
+                <div id="cal-period-inputs" class="hidden md:col-span-5 grid grid-cols-2 gap-2">
+                  <div>
+                    <label for="cal-period-start" class="block text-[10px] font-bold uppercase text-slate-600 mb-1">Data Início</label>
+                    <input type="date" id="cal-period-start" onchange="window.renderCalendarView()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white" />
+                  </div>
+                  <div>
+                    <label for="cal-period-end" class="block text-[10px] font-bold uppercase text-slate-600 mb-1">Data Fim</label>
+                    <input type="date" id="cal-period-end" onchange="window.renderCalendarView()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white" />
+                  </div>
+                </div>
+
+                <div id="cal-sector-filter-wrapper" class="hidden md:col-span-4">
+                  <label for="cal-sector-filter" class="block text-[10px] font-bold uppercase text-brand mb-1">Escopo / Setor</label>
+                  <select id="cal-sector-filter" onchange="window.renderCalendarView()" class="w-full px-3 py-2 rounded-xl border-2 border-blue-200 bg-blue-50/30 text-xs font-bold text-slate-900"></select>
+                </div>
+
+                <div id="cal-status-col" class="md:col-span-3">
+                  <label for="cal-status-filter" class="block text-[10px] font-bold uppercase text-slate-600 mb-1">Status das Viagens</label>
+                  <select id="cal-status-filter" onchange="window.renderCalendarView()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white">
+                    <option value="ACTIVE">Ativas (Exceto Canceladas/Rejeitadas)</option>
+                    <option value="AUTORIZADA">Somente Autorizadas</option>
+                    <option value="AGUARDANDO_DIRETORIA">Aguardando Diretoria</option>
+                    <option value="RASCUNHO">Rascunhos</option>
+                    <option value="ALL">Todas (Incluindo Canceladas)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-[11px]">
+                <div class="flex flex-wrap items-center gap-3">
+                  <span class="inline-flex items-center gap-1.5 font-semibold text-slate-600"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Autorizada</span>
+                  <span class="inline-flex items-center gap-1.5 font-semibold text-slate-600"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Aguardando Diretoria</span>
+                  <span class="inline-flex items-center gap-1.5 font-semibold text-slate-600"><span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span> Rascunho</span>
+                  <span class="inline-flex items-center gap-1.5 font-semibold text-slate-600"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Cancelada / Rejeitada</span>
+                </div>
+                <span class="text-slate-400">Clique em qualquer viagem para abrir a Auditoria ou o Espelho Oficial</span>
+              </div>
+            </div>
+
+            <div id="calendar-kpis" class="grid grid-cols-1 sm:grid-cols-3 gap-4"></div>
+            <div id="calendar-main-content" class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden"></div>
+          </section>
+
+          <!-- ============================================================= -->
+          <!-- VIEW 3B: HISTÓRICO DE SOLICITAÇÕES                           -->
+          <!-- ============================================================= -->
+          <section id="view-historico" class="hidden space-y-5">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                      <i class="fa-solid fa-clock-rotate-left text-brand"></i>
+                      <span>Histórico de Solicitações de Diárias</span>
+                    </h2>
+                    <span id="hist-scope-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-brand-soft text-brand">
+                      Exibindo suas solicitações
+                    </span>
+                  </div>
+                  <p class="text-[11px] text-slate-500 mt-0.5">Consulte suas diárias por período, intervalo de datas, status e trilha de auditoria.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" onclick="window.resetHistoryFilters()" class="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                    <i class="fa-solid fa-rotate-left"></i>
+                    <span>Limpar Filtros</span>
+                  </button>
+                  <button type="button" onclick="window.exportHistoryFilteredCSV()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs">
+                    <i class="fa-solid fa-download"></i>
+                    <span>Exportar Lista Filtrada (CSV)</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] font-bold uppercase text-slate-500 mr-1">Período Rápido:</span>
+                <button type="button" onclick="window.applyHistoryPeriodPreset('ALL')" data-hist-preset="ALL" class="hist-preset-btn px-3 py-1.5 rounded-lg text-xs font-bold transition bg-brand text-white">Todos os períodos</button>
+                <button type="button" onclick="window.applyHistoryPeriodPreset('TODAY')" data-hist-preset="TODAY" class="hist-preset-btn px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-100 text-slate-700 hover:bg-slate-200">Hoje</button>
+                <button type="button" onclick="window.applyHistoryPeriodPreset('LAST_7')" data-hist-preset="LAST_7" class="hist-preset-btn px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-100 text-slate-700 hover:bg-slate-200">Últimos 7 dias</button>
+                <button type="button" onclick="window.applyHistoryPeriodPreset('THIS_MONTH')" data-hist-preset="THIS_MONTH" class="hist-preset-btn px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-100 text-slate-700 hover:bg-slate-200">Este Mês</button>
+                <button type="button" onclick="window.applyHistoryPeriodPreset('LAST_MONTH')" data-hist-preset="LAST_MONTH" class="hist-preset-btn px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-100 text-slate-700 hover:bg-slate-200">Mês Anterior</button>
+                <button type="button" onclick="window.applyHistoryPeriodPreset('THIS_YEAR')" data-hist-preset="THIS_YEAR" class="hist-preset-btn px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-100 text-slate-700 hover:bg-slate-200">Este Ano</button>
+                <button type="button" onclick="window.applyHistoryPeriodPreset('CUSTOM')" data-hist-preset="CUSTOM" class="hist-preset-btn px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-100 text-slate-700 hover:bg-slate-200">Personalizado</button>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+                <div id="hist-user-scope-wrapper" class="hidden lg:col-span-3">
+                  <label for="hist-user-scope" class="block text-[11px] font-bold uppercase text-brand mb-1">Escopo / Colaborador</label>
+                  <select id="hist-user-scope" onchange="window.renderHistoryView()" class="w-full px-3 py-2 rounded-xl border-2 border-blue-200 bg-blue-50/30 text-xs font-bold text-slate-900"></select>
+                </div>
+
+                <div class="lg:col-span-2">
+                  <label for="hist-date-start" class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Data Inicial</label>
+                  <input type="date" id="hist-date-start" onchange="window.onHistoryCustomDateChange()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white" />
+                </div>
+                <div class="lg:col-span-2">
+                  <label for="hist-date-end" class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Data Final</label>
+                  <input type="date" id="hist-date-end" onchange="window.onHistoryCustomDateChange()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white" />
+                </div>
+                <div class="lg:col-span-2">
+                  <label for="hist-status" class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Status</label>
+                  <select id="hist-status" onchange="window.renderHistoryView()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white">
+                    <option value="ALL">Todos os Status</option>
+                    <option value="RASCUNHO">Aguardando Assinatura (Rascunho)</option>
+                    <option value="AGUARDANDO_DIRETORIA">Aguardando Diretoria</option>
+                    <option value="AUTORIZADA">Aprovada / Autorizada</option>
+                    <option value="REJEITADA">Rejeitada</option>
+                    <option value="CANCELADA">Cancelada</option>
+                  </select>
+                </div>
+                <div id="hist-search-col" class="lg:col-span-3">
+                  <label for="hist-search" class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Busca Textual</label>
+                  <input type="text" id="hist-search" oninput="window.renderHistoryView()" placeholder="Identificador, setor ou município..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs" />
+                </div>
+              </div>
+            </div>
+
+            <div id="history-kpi-cards" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"></div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                  <tr>
+                    <th class="p-3.5">Identificador</th>
+                    <th class="p-3.5">Emissão / Saída</th>
+                    <th class="p-3.5">Beneficiário & Setor</th>
+                    <th class="p-3.5">Destinos</th>
+                    <th class="p-3.5">Período Viagem</th>
+                    <th class="p-3.5 text-right">Combustível</th>
+                    <th class="p-3.5 text-right">Valor Líquido</th>
+                    <th class="p-3.5 text-center">Status</th>
+                    <th class="p-3.5 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="history-table-body" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- ============================================================= -->
+          <!-- VIEW 4: RELATÓRIOS POR PERÍODO & EXPORTAÇÃO CSV               -->
+          <!-- ============================================================= -->
+          <section id="view-relatorios" class="hidden space-y-5">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-wrap items-end justify-between gap-4">
+              <div class="flex flex-wrap items-end gap-3">
+                <div>
+                  <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Data Inicial</label>
+                  <input type="date" id="rep-start" value="2026-11-01" onchange="window.renderReports()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Data Final</label>
+                  <input type="date" id="rep-end" value="2026-11-30" onchange="window.renderReports()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Status</label>
+                  <select id="rep-status" onchange="window.renderReports()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white">
+                    <option value="ALL">Todos</option>
+                    <option value="AUTORIZADA">Somente Autorizadas</option>
+                    <option value="AGUARDANDO_DIRETORIA">Aguardando Diretoria</option>
+                    <option value="RASCUNHO">Rascunho</option>
+                    <option value="CANCELADA">Cancelada</option>
+                    <option value="REJEITADA">Rejeitada</option>
+                  </select>
+                </div>
+              </div>
+              <button type="button" onclick="window.exportReportsCSV()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5">
+                <i class="fa-solid fa-download"></i> Exportar Relatório CSV
+              </button>
+            </div>
+
+            <div id="reports-summary-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4"></div>
+
+            <div id="reports-financial-note"></div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                  <i class="fa-solid fa-building text-brand"></i>
+                  <span>Consolidação Financeira por Setor / Departamento (Somente Solicitações Válidas)</span>
+                </h3>
+                <span class="text-[11px] text-slate-500">Exclui Canceladas e Rejeitadas</span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                    <tr>
+                      <th class="p-3">Setor / Departamento</th>
+                      <th class="p-3 text-center">Qtde Válidas</th>
+                      <th class="p-3 text-right">Diárias</th>
+                      <th class="p-3 text-right">Combustível</th>
+                      <th class="p-3 text-right text-emerald-700">Ressarcimentos (+)</th>
+                      <th class="p-3 text-right text-rose-700">Devoluções (-)</th>
+                      <th class="p-3 text-right text-brand">Total Líquido</th>
+                    </tr>
+                  </thead>
+                  <tbody id="reports-sector-summary" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                  <tr>
+                    <th class="p-3.5">Código</th>
+                    <th class="p-3.5">Beneficiário</th>
+                    <th class="p-3.5">Setor</th>
+                    <th class="p-3.5">Destinos</th>
+                    <th class="p-3.5">Período</th>
+                    <th class="p-3.5 text-right">Diárias</th>
+                    <th class="p-3.5 text-right">Combustível</th>
+                    <th class="p-3.5 text-right text-emerald-700">Ressarcimento (+)</th>
+                    <th class="p-3.5 text-right text-rose-700">Devolução (-)</th>
+                    <th class="p-3.5 text-right">Total Líquido</th>
+                    <th class="p-3.5 text-center">Status & Cômputo</th>
+                  </tr>
+                </thead>
+                <tbody id="reports-table-body" class="divide-y divide-slate-100"></tbody>
+                <tfoot id="reports-table-foot" class="bg-slate-900 text-white font-extrabold text-xs"></tfoot>
+              </table>
+            </div>
+          </section>
+
+          <!-- ============================================================= -->
+          <!-- VIEW 5: CADASTROS BASE (CRUD COMPLETO + IMPORTAÇÃO EM LOTE)     -->
+          <!-- ============================================================= -->
+          <section id="view-cadastros" class="hidden space-y-5">
+            <div class="flex flex-wrap gap-2 bg-white p-2 rounded-2xl border border-slate-200">
+              <button type="button" onclick="window.switchMasterDataTab('users')" data-md-tab="users" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
+                <i class="fa-solid fa-users"></i>
+                <span>Usuários & Dados Bancários</span>
+              </button>
+              <button type="button" onclick="window.switchMasterDataTab('municipalities')" data-md-tab="municipalities" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
+                <i class="fa-solid fa-map-location-dot"></i>
+                <span>Municípios & Tabela de Diárias</span>
+              </button>
+              <button type="button" onclick="window.switchMasterDataTab('sectors')" data-md-tab="sectors" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
+                <i class="fa-solid fa-building"></i>
+                <span>Setores</span>
+              </button>
+              <button type="button" onclick="window.switchMasterDataTab('vehicles')" data-md-tab="vehicles" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
+                <i class="fa-solid fa-car"></i>
+                <span>Veículos (Frota Oficial)</span>
+              </button>
+            </div>
+            <div id="master-data-content" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs"></div>
+          </section>
+
+          <!-- ============================================================= -->
+          <!-- VIEW 6: CONFIGURAÇÕES DO SISTEMA                              -->
+          <!-- ============================================================= -->
+          <section id="view-configuracoes" class="hidden space-y-5">
+            <div id="settings-tabs-bar" class="flex flex-wrap gap-2 bg-white p-2 rounded-2xl border border-slate-200"></div>
+
+            <!-- Sub-view A: Parâmetros Financeiros & Formulário -->
+            <div id="settings-panel-fuel" class="hidden space-y-6">
+              <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-200">
+                  <div>
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-600 block">Parâmetro Global do Sistema</span>
+                    <h2 class="text-base font-extrabold text-slate-900">Parâmetros Financeiros, Combustível & Formulário</h2>
+                    <p class="text-xs text-slate-500">Define o valor padrão da cota extra de combustível (Ref. planilha: R$ 100,00), gatilho de justificativa e exibição de campos.</p>
+                  </div>
+                  <span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+                    Permissão Ativa: config_combustivel
+                  </span>
+                </div>
+
+                <form onsubmit="event.preventDefault(); window.saveFuelConfig(event);" class="space-y-5">
+                  <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+                    <div class="md:col-span-4">
+                      <label for="cfg-fuel-unit-value" class="block text-xs font-bold text-slate-700 uppercase mb-1.5">
+                        Valor Padrão da Cota Extra (R$) *
+                      </label>
+                      <input
+                        type="number"
+                        id="cfg-fuel-unit-value"
+                        step="0.01"
+                        min="0"
+                        required
+                        class="w-full px-3.5 py-2.5 rounded-xl border-2 border-amber-300 bg-amber-50/30 text-base font-extrabold text-slate-900 outline-none focus:border-amber-500"
+                      />
+                      <p class="text-[11px] text-slate-500 mt-1">Aplicado imediatamente nas novas solicitações.</p>
+                    </div>
+
+                    <div class="md:col-span-4">
+                      <label for="cfg-fuel-max-quotas" class="block text-xs font-bold text-slate-700 uppercase mb-1.5">
+                        Limite Máximo de Cotas / Viagem *
+                      </label>
+                      <input
+                        type="number"
+                        id="cfg-fuel-max-quotas"
+                        min="1"
+                        max="100"
+                        required
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-900"
+                      />
+                      <p class="text-[11px] text-slate-500 mt-1">Teto permitido por solicitação de diária.</p>
+                    </div>
+
+                    <div class="md:col-span-4">
+                      <label for="cfg-fuel-min-quotas-just" class="block text-xs font-bold text-slate-700 uppercase mb-1.5">
+                        Exigir Justificativa a partir de (≥ Cotas)
+                      </label>
+                      <input
+                        type="number"
+                        id="cfg-fuel-min-quotas-just"
+                        min="0"
+                        max="100"
+                        oninput="window.updateFuelConfigRulePreview()"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-extrabold text-slate-900"
+                      />
+                      <p class="text-[11px] text-slate-500 mt-1">Ex.: 1 = qualquer cota; 2 = a partir de 2 cotas.</p>
+                    </div>
+                  </div>
+
+                  <div class="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
+                    <label class="flex items-center gap-2.5 cursor-pointer">
+                      <input type="checkbox" id="cfg-fuel-require-note" onchange="window.updateFuelConfigRulePreview()" class="w-4 h-4 rounded text-amber-600" />
+                      <span class="text-xs font-bold text-slate-900">Ativar exigência de justificativa por quantidade mínima de cotas</span>
+                    </label>
+                    <span id="cfg-fuel-rule-preview" class="text-xs font-semibold text-amber-950 bg-white px-3 py-1.5 rounded-xl border border-amber-200">
+                      Atualmente: A justificativa será obrigatória quando o solicitante informar 1 ou mais cotas.
+                    </span>
+                  </div>
+
+                  <div class="p-4 rounded-2xl bg-blue-50/70 border border-blue-200 flex flex-wrap items-center justify-between gap-3">
+                    <label class="flex items-center gap-2.5 cursor-pointer">
+                      <input type="checkbox" id="cfg-show-vehicle-section" class="w-4 h-4 rounded text-blue-600" />
+                      <div>
+                        <span class="text-xs font-bold text-slate-900 block">Exibir seção de Deslocamento & Veículo no formulário de solicitação</span>
+                        <span class="text-[11px] text-slate-600">Quando desmarcado, oculta o bloco de veículo/meio de deslocamento na Nova Solicitação (ativado por padrão).</span>
+                      </div>
+                    </label>
+                    <span class="text-[11px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-white border border-blue-200 text-brand">
+                      Formulário de Viagem
+                    </span>
+                  </div>
+
+                  <div class="flex justify-end pt-1">
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-bold shadow transition flex items-center gap-2">
+                      <i class="fa-solid fa-floppy-disk"></i>
+                      <span>Salvar Parâmetros</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
+                <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                  <i class="fa-solid fa-clock-rotate-left text-brand"></i> Histórico de Auditoria — Alterações de Combustível Extra
+                </h3>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left border-collapse text-xs">
+                    <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                      <tr>
+                        <th class="p-3">Data / Hora</th>
+                        <th class="p-3">Responsável</th>
+                        <th class="p-3">Perfil</th>
+                        <th class="p-3">Valor Anterior</th>
+                        <th class="p-3">Novo Valor</th>
+                        <th class="p-3">Limite Cotas</th>
+                      </tr>
+                    </thead>
+                    <tbody id="fuel-history-tbody" class="divide-y divide-slate-100"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sub-view A2: Configuração do Identificador Único de Solicitação -->
+            <div id="settings-panel-identifier" class="hidden bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-5">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-200">
+                <div>
+                  <span class="text-[10px] font-extrabold uppercase tracking-wider text-brand block">Numeração & Protocolo</span>
+                  <h2 class="text-base font-extrabold text-slate-900">Configuração do Identificador Único de Solicitação</h2>
+                  <p class="text-xs text-slate-500">Defina prefixo, contador sequencial autoincrementado, preenchimento com zeros e sufixo para novas viagens.</p>
+                </div>
+                <span class="px-3 py-1 rounded-full bg-brand-soft text-brand text-xs font-bold">
+                  Autoincremento Automático
+                </span>
+              </div>
+
+              <form onsubmit="event.preventDefault(); window.saveIdentifierConfig(event);" class="space-y-5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4">
+                  <div class="lg:col-span-3">
+                    <label for="cfg-id-prefix" class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Prefixo</label>
+                    <input type="text" id="cfg-id-prefix" oninput="window.updateIdentifierConfigPreview()" placeholder="Ex: DIA- ou vazio" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono font-bold" />
+                    <p class="text-[11px] text-slate-500 mt-1">Suporta <code>{ANO}</code> ou <code>{MES}</code>.</p>
+                  </div>
+
+                  <div class="lg:col-span-3">
+                    <label for="cfg-id-next-number" class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Próximo Número Sequencial *</label>
+                    <input type="number" id="cfg-id-next-number" min="1" required oninput="window.updateIdentifierConfigPreview()" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-blue-300 bg-blue-50/30 text-sm font-mono font-extrabold text-slate-900" />
+                    <p class="text-[11px] text-slate-500 mt-1">Incrementa +1 a cada nova emissão.</p>
+                  </div>
+
+                  <div class="lg:col-span-3">
+                    <label for="cfg-id-digits" class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Dígitos (Zero-Padding) *</label>
+                    <select id="cfg-id-digits" onchange="window.updateIdentifierConfigPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white">
+                      <option value="1">1 dígito (Ex: 32)</option>
+                      <option value="2">2 dígitos (Ex: 32)</option>
+                      <option value="3">3 dígitos (Ex: 032)</option>
+                      <option value="4">4 dígitos (Ex: 0032)</option>
+                      <option value="5">5 dígitos (Ex: 00032)</option>
+                      <option value="6">6 dígitos (Ex: 000032)</option>
+                    </select>
+                    <p class="text-[11px] text-slate-500 mt-1">Quantidade mínima de algarismos.</p>
+                  </div>
+
+                  <div class="lg:col-span-3">
+                    <label for="cfg-id-suffix" class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Sufixo</label>
+                    <input type="text" id="cfg-id-suffix" oninput="window.updateIdentifierConfigPreview()" placeholder="Ex: /2026 ou -AL" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono font-bold" />
+                    <p class="text-[11px] text-slate-500 mt-1">Suporta <code>{ANO}</code> ou <code>{MES}</code>.</p>
+                  </div>
+                </div>
+
+                <div class="p-4 rounded-2xl bg-blue-50/70 border border-blue-200 flex flex-wrap items-center justify-between gap-3">
+                  <label class="flex items-center gap-2.5 cursor-pointer">
+                    <input type="checkbox" id="cfg-id-reset-yearly" onchange="window.updateIdentifierConfigPreview()" class="w-4 h-4 rounded text-blue-600" />
+                    <div>
+                      <span class="text-xs font-bold text-slate-900 block">Zerar número sequencial automaticamente a cada virada de ano</span>
+                      <span class="text-[11px] text-slate-600">Reinicia a contagem em 1 sempre que o ano corrente mudar em relação ao último ano registrado.</span>
+                    </div>
+                  </label>
+                  <span id="cfg-id-reset-yearly-badge" class="text-[11px] font-bold px-3 py-1 rounded-xl bg-white border border-blue-200 text-brand">
+                    Ativo • Ano Base: 2026
+                  </span>
+                </div>
+
+                <div class="p-5 rounded-2xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300 block">Pré-Visualização do Próximo Identificador</span>
+                    <p id="cfg-id-preview-sub" class="text-xs text-slate-300 mt-0.5">Formato gerado automaticamente ao abrir uma Nova Solicitação.</p>
+                  </div>
+                  <div id="cfg-id-preview-box" class="px-4 py-2 rounded-xl bg-white/10 border border-white/20 font-mono text-lg font-extrabold text-amber-300 tracking-wide">
+                    DIA-0032/2026
+                  </div>
+                </div>
+
+                <div class="flex justify-end">
+                  <button type="submit" class="px-5 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-bold shadow transition flex items-center gap-2">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Salvar Máscara do Identificador</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Sub-view B: Matriz Granular de Perfis e Permissões (RBAC) -->
+            <div id="settings-panel-rbac" class="hidden bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-5">
+              <div class="pb-4 border-b border-slate-200">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-brand block">Controle de Acesso</span>
+                <h2 class="text-base font-extrabold text-slate-900">Matriz Granular de Perfis e Permissões (RBAC)</h2>
+                <p class="text-xs text-slate-500">Marque ou desmarque as funcionalidades permitidas para cada perfil. As alterações refletem em tempo real na interface.</p>
+              </div>
+
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-600">
+                    <tr>
+                      <th class="p-3.5">Funcionalidade / Permissão</th>
+                      <th class="p-3.5 text-center">Administrador</th>
+                      <th class="p-3.5 text-center">Gestor</th>
+                      <th class="p-3.5 text-center">Diretoria</th>
+                      <th class="p-3.5 text-center">Usuário Comum</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rbac-matrix-tbody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Sub-view C: Identidade Visual & White-Label -->
+            <div id="settings-panel-brand" class="hidden bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-5">
+              <div class="pb-4 border-b border-slate-200">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-brand block">Personalização Institucional</span>
+                <h2 class="text-base font-extrabold text-slate-900">Identidade Visual & Dados da Empresa (White-Label)</h2>
+                <p class="text-xs text-slate-500">Personalize nome do sistema, razão social, CNPJ, endereço, logomarca e paleta de cores do portal e dos espelhos oficiais.</p>
+              </div>
+
+              <form onsubmit="event.preventDefault(); window.saveBrandSettings(event);" class="grid grid-cols-1 md:grid-cols-12 gap-4">
+                <div class="md:col-span-4">
+                  <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nome do Sistema *</label>
+                  <input type="text" id="wl-system-name" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold" />
+                </div>
+                <div class="md:col-span-5">
+                  <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Razão Social da Empresa *</label>
+                  <input type="text" id="wl-company-name" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+                </div>
+                <div class="md:col-span-3">
+                  <label class="block text-xs font-bold text-slate-700 uppercase mb-1">CNPJ *</label>
+                  <input type="text" id="wl-cnpj" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+                </div>
+                <div class="md:col-span-8">
+                  <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Endereço Completo</label>
+                  <input type="text" id="wl-address" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+                </div>
+                <div class="md:col-span-4">
+                  <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Telefone / E-mail Institucional</label>
+                  <input type="text" id="wl-contact" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+                </div>
+
+                <div class="md:col-span-6">
+                  <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Logomarca (PNG/JPG)</label>
+                  <input type="file" accept="image/*" onchange="window.handleBrandLogoUpload(event)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-slate-50" />
+                </div>
+
+                <div class="md:col-span-6">
+                  <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Cor Primária do Sistema</label>
+                  <div class="flex items-center gap-2">
+                    <input type="color" id="wl-primary-color" class="w-12 h-10 rounded-xl border border-slate-300 cursor-pointer" />
+                    <button type="button" onclick="window.applyPresetColor('#1d4ed8')" class="px-2.5 py-1.5 rounded-lg bg-blue-700 text-white text-[11px] font-bold">Azul Gov</button>
+                    <button type="button" onclick="window.applyPresetColor('#047857')" class="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-[11px] font-bold">Esmeralda</button>
+                    <button type="button" onclick="window.applyPresetColor('#4338ca')" class="px-2.5 py-1.5 rounded-lg bg-indigo-700 text-white text-[11px] font-bold">Índigo</button>
+                    <button type="button" onclick="window.applyPresetColor('#0f172a')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-bold">Grafite</button>
+                  </div>
+                </div>
+
+                <div class="md:col-span-12 flex justify-end pt-2">
+                  <button type="submit" class="px-5 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-bold shadow">
+                    Aplicar Identidade Visual
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Sub-view D: Gestão da Base de Testes (Backup & Reset) -->
+            <div id="settings-panel-backup" class="hidden bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-5">
+              <div class="pb-4 border-b border-slate-200">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-600 block">Homologação & Persistência</span>
+                <h2 class="text-base font-extrabold text-slate-900">Gestão da Base de Testes (Backup JSON & Restauração)</h2>
+                <p class="text-xs text-slate-500">Exporte a base homologada para compartilhar com outros testadores, importe um arquivo JSON ou restaure os dados originais da planilha.</p>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col justify-between gap-4">
+                  <div>
+                    <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center mb-2.5">
+                      <i class="fa-solid fa-download"></i>
+                    </div>
+                    <h3 class="text-xs font-extrabold text-slate-900 uppercase">1. Exportar Base (.json)</h3>
+                    <p class="text-[11px] text-slate-600 mt-1">Gera um arquivo JSON completo com todos os usuários, senhas SHA-256, municípios, setores, frota, diárias, ajustes e permissões.</p>
+                  </div>
+                  <button type="button" onclick="window.exportTestDatabaseJSON()" class="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
+                    Baixar Backup JSON
+                  </button>
+                </div>
+
+                <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col justify-between gap-4">
+                  <div>
+                    <div class="w-9 h-9 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center mb-2.5">
+                      <i class="fa-solid fa-upload"></i>
+                    </div>
+                    <h3 class="text-xs font-extrabold text-slate-900 uppercase">2. Importar Base (.json)</h3>
+                    <p class="text-[11px] text-slate-600 mt-1">Carrega uma base de homologação compartilhada pelo administrador e substitui o armazenamento local.</p>
+                  </div>
+                  <label class="w-full py-2.5 px-3 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-bold text-center cursor-pointer transition">
+                    <span>Selecionar Arquivo JSON</span>
+                    <input type="file" accept=".json,application/json" onchange="window.importTestDatabaseJSON(event)" class="hidden" />
+                  </label>
+                </div>
+
+                <div class="p-4 rounded-2xl border border-rose-200 bg-rose-50/60 flex flex-col justify-between gap-4">
+                  <div>
+                    <div class="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center mb-2.5">
+                      <i class="fa-solid fa-rotate-left"></i>
+                    </div>
+                    <h3 class="text-xs font-extrabold text-rose-900 uppercase">3. Restaurar Padrão de Fábrica</h3>
+                    <p class="text-[11px] text-rose-800/80 mt-1">Limpa o localStorage e recarrega os municípios de Alagoas e os dados originais da planilha.</p>
+                  </div>
+                  <button type="button" onclick="window.openResetFactoryModal()" class="w-full py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition">
+                    Restaurar Dados Originais
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: ASSINATURA ELETRÔNICA / AUTORIZAÇÃO / REJEIÇÃO / CANCELAMENTO-->
+  <!-- ===================================================================== -->
+  <div id="auth-action-modal" class="no-print fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/70 backdrop-blur-xs p-3 sm:p-5">
+    <div class="max-w-md mx-auto bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-10">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 id="aam-title" class="font-bold text-sm flex items-center gap-2">
+          <i class="fa-solid fa-shield-halved text-amber-300"></i>
+          <span>Confirmação Eletrônica</span>
+        </h3>
+        <button type="button" onclick="window.closeAuthActionModal()" class="text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-6 space-y-4 text-xs">
+        <div id="aam-summary" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1 text-slate-700"></div>
+
+        <div id="aam-reason-group" class="hidden space-y-1">
+          <label id="aam-reason-label" class="block font-bold uppercase text-slate-700">Motivo / Justificativa *</label>
+          <textarea id="aam-reason-input" rows="2" placeholder="Informe o motivo detalhado..." class="w-full px-3 py-2 rounded-xl border border-slate-300 resize-none"></textarea>
+        </div>
+
+        <div class="space-y-1">
+          <label class="block font-bold uppercase text-slate-700">Senha Pessoal do Usuário Logado *</label>
+          <input type="password" id="aam-password-input" placeholder="Digite sua senha para assinar" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="window.closeAuthActionModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-semibold text-slate-700">Cancelar</button>
+          <button type="button" id="aam-confirm-btn" onclick="window.confirmAuthAction()" class="px-4 py-2 rounded-xl bg-brand text-white font-bold">Confirmar Assinatura</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: ESPELHO OFICIAL DE IMPRESSÃO / PDF (SOLICITAÇÃO)             -->
+  <!-- ===================================================================== -->
+  <div id="voucher-modal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/75 backdrop-blur-xs p-2 sm:p-5">
+    <div class="max-w-4xl mx-auto bg-white rounded-2xl shadow-2xl overflow-hidden my-4">
+      <div class="no-print px-6 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider">Espelho Oficial da Solicitação de Diária</span>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="window.printVoucherDocument()" class="px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5">
+            <i class="fa-solid fa-print"></i> Imprimir / Salvar PDF
+          </button>
+          <button type="button" onclick="window.closeVoucherModal()" class="p-1.5 text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+      </div>
+      <div id="voucher-print-area" class="p-6 sm:p-8 text-slate-900 text-xs space-y-5"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2B: ESPELHO OFICIAL DE IMPRESSÃO / PDF DO CALENDÁRIO DE VIAGENS -->
+  <!-- ===================================================================== -->
+  <div id="calendar-print-modal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/75 backdrop-blur-xs p-2 sm:p-5">
+    <div id="calendar-print-dialog" class="max-w-6xl mx-auto bg-white rounded-2xl shadow-2xl overflow-hidden my-4">
+      <!-- Barra de Controles de Impressão (Oculta na impressão) -->
+      <div class="no-print px-6 py-3.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <i class="fa-solid fa-calendar-days text-amber-300"></i>
+          <div>
+            <span class="text-xs font-extrabold uppercase tracking-wider block">Espelho Oficial do Calendário de Viagens</span>
+            <span id="cal-print-orientation-hint" class="text-[11px] text-slate-300">Orientação sugerida automaticamente conforme a visão selecionada</span>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Seletor Manual de Orientação da Página (Paisagem / Retrato) -->
+          <div class="inline-flex p-1 rounded-xl bg-slate-800 border border-slate-700 text-[11px]">
+            <button
+              type="button"
+              onclick="window.setCalendarPrintOrientation('landscape')"
+              data-cal-orient="landscape"
+              class="cal-orient-btn px-3 py-1 rounded-lg font-bold transition flex items-center gap-1.5"
+            >
+              <i class="fa-solid fa-file-lines fa-rotate-90"></i>
+              <span>Paisagem (A4 Landscape)</span>
+            </button>
+            <button
+              type="button"
+              onclick="window.setCalendarPrintOrientation('portrait')"
+              data-cal-orient="portrait"
+              class="cal-orient-btn px-3 py-1 rounded-lg font-bold transition flex items-center gap-1.5"
+            >
+              <i class="fa-solid fa-file-lines"></i>
+              <span>Retrato (A4 Portrait)</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onclick="window.triggerCalendarPrint()"
+            class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs"
+          >
+            <i class="fa-solid fa-print"></i>
+            <span>Imprimir / Salvar PDF</span>
+          </button>
+
+          <button type="button" onclick="window.closeCalendarPrintModal()" class="p-1.5 text-slate-300 hover:text-white">
+            <i class="fa-solid fa-xmark text-base"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Superfície Oficial Imprimível do Calendário -->
+      <div id="calendar-print-area" class="p-6 sm:p-8 text-slate-900 text-xs space-y-5"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: AUDITORIA COMPLETA DA SOLICITAÇÃO (HISTÓRICO & CALENDÁRIO)   -->
+  <!-- ===================================================================== -->
+  <div id="trip-audit-modal" class="no-print fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/75 backdrop-blur-xs p-3 sm:p-5">
+    <div class="max-w-3xl mx-auto bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-6">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-bold text-sm flex items-center gap-2">
+          <i class="fa-solid fa-file-shield text-amber-300"></i>
+          <span id="tam-header-title">Detalhes e Auditoria da Solicitação</span>
+        </h3>
+        <button type="button" onclick="window.closeTripAuditModal()" class="text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="trip-audit-modal-body" class="p-6 space-y-4 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 4: CRUD USUÁRIO (INSERIR / EDITAR / REDEFINIR SENHA INTERNA)    -->
+  <!-- ===================================================================== -->
+  <div id="user-editor-modal" class="no-print fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/70 backdrop-blur-xs p-3 sm:p-5">
+    <div class="max-w-2xl mx-auto bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-6">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 id="uem-title" class="font-bold text-sm flex items-center gap-2">
+          <i class="fa-solid fa-user-gear text-amber-300"></i>
+          <span>Cadastro de Colaborador</span>
+        </h3>
+        <button type="button" onclick="window.closeUserEditorModal()" class="text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <form onsubmit="event.preventDefault(); window.saveUserFromModal(event);" class="p-6 space-y-5 text-xs">
+        <input type="hidden" id="uem-id" />
+
+        <div class="space-y-3">
+          <h4 class="font-extrabold uppercase text-slate-500 tracking-wider border-b border-slate-100 pb-1">1. Identificação & Acesso</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div class="sm:col-span-7">
+              <label class="block font-bold uppercase text-slate-700 mb-1">Nome Completo *</label>
+              <input type="text" id="uem-nome" required class="w-full px-3 py-2 rounded-xl border border-slate-300 uppercase font-semibold" />
+            </div>
+            <div class="sm:col-span-5">
+              <label class="block font-bold uppercase text-slate-700 mb-1">CPF *</label>
+              <input type="text" id="uem-cpf" required placeholder="000.000.000-00" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+            </div>
+            <div class="sm:col-span-4">
+              <label class="block font-bold uppercase text-slate-700 mb-1">Login de Acesso *</label>
+              <input type="text" id="uem-login" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+            </div>
+            <div class="sm:col-span-4">
+              <label class="block font-bold uppercase text-slate-700 mb-1">Perfil de Acesso *</label>
+              <select id="uem-nivel" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                <option value="usuario">Usuário Comum</option>
+                <option value="gestor">Gestor</option>
+                <option value="diretoria">Diretoria</option>
+                <option value="administrador">Administrador</option>
+              </select>
+            </div>
+            <div class="sm:col-span-4">
+              <label class="block font-bold uppercase text-slate-700 mb-1">Status *</label>
+              <select id="uem-ativo" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                <option value="true">Ativo (Sim)</option>
+                <option value="false">Inativo (Não)</option>
+              </select>
+            </div>
+            <div class="sm:col-span-6">
+              <label class="block font-bold uppercase text-slate-700 mb-1">Setor *</label>
+              <select id="uem-setor" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold"></select>
+            </div>
+            <div class="sm:col-span-6">
+              <label class="block font-bold uppercase text-slate-700 mb-1">Cargo / Função</label>
+              <input type="text" id="uem-cargo" placeholder="Ex: Técnico de Operações" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+            </div>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="font-extrabold uppercase text-amber-950 tracking-wider flex items-center gap-1.5">
+              <i class="fa-solid fa-key text-amber-700"></i>
+              <span id="uem-pass-section-title">2. Senha Inicial de Acesso</span>
+            </h4>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="window.generateTempPasswordForUserModal()" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-[11px]">
+                Gerar Senha Temporária
+              </button>
+              <button type="button" onclick="window.copyUserModalPassword()" class="px-2.5 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-amber-950 font-bold text-[11px]">
+                Copiar Senha
+              </button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+            <div class="sm:col-span-6">
+              <input type="text" id="uem-password" placeholder="Mínimo 6 caracteres" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white font-mono text-sm font-bold" />
+            </div>
+            <div class="sm:col-span-6 text-[11px] text-amber-900">
+              <span id="uem-pass-hint">Obrigatória no cadastro. A senha é armazenada em hash criptográfico SHA-256.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <h4 class="font-extrabold uppercase text-slate-500 tracking-wider border-b border-slate-100 pb-1">3. Domicílio Bancário & Chave PIX</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div class="sm:col-span-5">
+              <label class="block font-bold uppercase text-slate-700 mb-1">Banco *</label>
+              <input type="text" id="uem-banco" required placeholder="Ex: Banco do Brasil" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+            </div>
+            <div class="sm:col-span-3">
+              <label class="block font-bold uppercase text-slate-700 mb-1">Agência *</label>
+              <input type="text" id="uem-agencia" required placeholder="0013-2" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+            </div>
+            <div class="sm:col-span-4">
+              <label class="block font-bold uppercase text-slate-700 mb-1">Número da Conta *</label>
+              <input type="text" id="uem-conta" required placeholder="12345-6" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+            </div>
+            <div class="sm:col-span-4">
+              <label class="block font-bold uppercase text-slate-700 mb-1">Tipo da Conta *</label>
+              <select id="uem-tipo-conta" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                <option value="Conta Corrente">Conta Corrente</option>
+                <option value="Poupança">Poupança</option>
+              </select>
+            </div>
+            <div class="sm:col-span-3">
+              <label class="block font-bold uppercase text-slate-700 mb-1">Tipo Chave PIX *</label>
+              <select id="uem-tipo-pix" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                <option value="CPF">CPF</option>
+                <option value="E-mail">E-mail</option>
+                <option value="Telefone">Telefone</option>
+                <option value="Aleatória">Chave Aleatória</option>
+              </select>
+            </div>
+            <div class="sm:col-span-5">
+              <label class="block font-bold uppercase text-slate-700 mb-1">Chave PIX *</label>
+              <input type="text" id="uem-pix" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
+          <button type="button" onclick="window.closeUserEditorModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-semibold text-slate-700">Cancelar</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold">Salvar Colaborador</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 5: RESET RÁPIDO DE SENHA INTERNA (CADASTRO DE USUÁRIOS)         -->
+  <!-- ===================================================================== -->
+  <div id="quick-reset-pass-modal" class="no-print fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/70 backdrop-blur-xs p-3 sm:p-5">
+    <div class="max-w-md mx-auto bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-10">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-bold text-sm flex items-center gap-2">
+          <i class="fa-solid fa-key text-amber-300"></i>
+          <span>Redefinir Senha do Colaborador</span>
+        </h3>
+        <button type="button" onclick="window.closeQuickResetPassModal()" class="text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="event.preventDefault(); window.confirmQuickResetPassword(event);" class="p-6 space-y-4 text-xs">
+        <input type="hidden" id="qrp-user-id" />
+        <div id="qrp-user-info" class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700"></div>
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="font-bold uppercase text-slate-700">Nova Senha (mín. 6 caracteres) *</label>
+            <button type="button" onclick="window.generateTempPasswordForQuickReset()" class="text-brand font-bold hover:underline">Gerar Aleatória</button>
+          </div>
+          <div class="flex gap-2">
+            <input type="text" id="qrp-new-pass" required minlength="6" class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 font-mono text-sm font-bold" />
+            <button type="button" onclick="window.copyQuickResetPassword()" class="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 font-bold">Copiar</button>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="window.closeQuickResetPassModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-semibold">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-brand text-white font-bold">Gravar Nova Senha</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 6: CRUD MUNICÍPIO (SEM CAMPO ÁREA)                              -->
+  <!-- ===================================================================== -->
+  <div id="municipality-editor-modal" class="no-print fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/70 backdrop-blur-xs p-3 sm:p-5">
+    <div class="max-w-lg mx-auto bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-10">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 id="mem-title" class="font-bold text-sm flex items-center gap-2">
+          <i class="fa-solid fa-map-location-dot text-amber-300"></i>
+          <span>Cadastro de Município (Tabela AL)</span>
+        </h3>
+        <button type="button" onclick="window.closeMunicipalityEditorModal()" class="text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="event.preventDefault(); window.saveMunicipalityFromModal(event);" class="p-6 space-y-4 text-xs">
+        <input type="hidden" id="mem-id" />
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div class="sm:col-span-12">
+            <label class="block font-bold uppercase text-slate-700 mb-1">Nome do Município *</label>
+            <input type="text" id="mem-nome" required placeholder="Ex: ARAPIRACA" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 uppercase font-bold" />
+          </div>
+          <div class="sm:col-span-6">
+            <label class="block font-bold uppercase text-slate-700 mb-1">Valor Meia Diária (R$) *</label>
+            <input type="number" id="mem-meia" step="0.01" min="0" required oninput="window.onMunicipalityMeiaInput()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold" />
+          </div>
+          <div class="sm:col-span-6">
+            <label class="block font-bold uppercase text-slate-700 mb-1">Valor Pernoite / Inteira (R$) *</label>
+            <input type="number" id="mem-pernoite" step="0.01" min="0" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold" />
+          </div>
+          <div class="sm:col-span-6">
+            <label class="block font-bold uppercase text-slate-700 mb-1">Permite Pernoite *</label>
+            <select id="mem-permite-pernoite" onchange="window.onMunicipalityPermitePernoiteChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold">
+              <option value="true">Sim</option>
+              <option value="false">Não (Entorno / Sem Pernoite)</option>
+            </select>
+          </div>
+          <div class="sm:col-span-6">
+            <label class="block font-bold uppercase text-slate-700 mb-1">Status *</label>
+            <select id="mem-ativo" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold">
+              <option value="true">Ativo (Sim)</option>
+              <option value="false">Inativo (Não)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
+          <button type="button" onclick="window.closeMunicipalityEditorModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-semibold text-slate-700">Cancelar</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold">Salvar Município</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 7: CRUD SETOR (INSERIR / EDITAR)                                -->
+  <!-- ===================================================================== -->
+  <div id="sector-editor-modal" class="no-print fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/70 backdrop-blur-xs p-3 sm:p-5">
+    <div class="max-w-md mx-auto bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-10">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 id="sem-title" class="font-bold text-sm flex items-center gap-2">
+          <i class="fa-solid fa-building text-amber-300"></i>
+          <span>Cadastro de Setor</span>
+        </h3>
+        <button type="button" onclick="window.closeSectorEditorModal()" class="text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="event.preventDefault(); window.saveSectorFromModal(event);" class="p-6 space-y-4 text-xs">
+        <input type="hidden" id="sem-id" />
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div class="sm:col-span-4">
+            <label class="block font-bold uppercase text-slate-700 mb-1">Código / Sigla</label>
+            <input type="text" id="sem-sigla" placeholder="Ex: DIP" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 uppercase font-mono font-bold" />
+          </div>
+          <div class="sm:col-span-8">
+            <label class="block font-bold uppercase text-slate-700 mb-1">Descrição / Nome do Setor *</label>
+            <input type="text" id="sem-descricao" required placeholder="Ex: ILUMINAÇÃO PÚBLICA" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 uppercase font-bold" />
+          </div>
+          <div class="sm:col-span-12">
+            <label class="block font-bold uppercase text-slate-700 mb-1">Status *</label>
+            <select id="sem-ativo" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold">
+              <option value="true">Ativo (Sim)</option>
+              <option value="false">Inativo (Não)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
+          <button type="button" onclick="window.closeSectorEditorModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-semibold text-slate-700">Cancelar</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold">Salvar Setor</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 8: CRUD VEÍCULO DA FROTA (INSERIR / EDITAR)                     -->
+  <!-- ===================================================================== -->
+  <div id="vehicle-editor-modal" class="no-print fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/70 backdrop-blur-xs p-3 sm:p-5">
+    <div class="max-w-lg mx-auto bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-10">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 id="vem-title" class="font-bold text-sm flex items-center gap-2">
+          <i class="fa-solid fa-car text-amber-300"></i>
+          <span>Cadastro de Veículo (Frota Oficial)</span>
+        </h3>
+        <button type="button" onclick="window.closeVehicleEditorModal()" class="text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="event.preventDefault(); window.saveVehicleFromModal(event);" class="p-6 space-y-4 text-xs">
+        <input type="hidden" id="vem-id" />
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div class="sm:col-span-5">
+            <label class="block font-bold uppercase text-slate-700 mb-1">Marca *</label>
+            <input type="text" id="vem-marca" required placeholder="Ex: Toyota" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold" />
+          </div>
+          <div class="sm:col-span-7">
+            <label class="block font-bold uppercase text-slate-700 mb-1">Modelo *</label>
+            <input type="text" id="vem-modelo" required placeholder="Ex: Hilux CD 4x4" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold" />
+          </div>
+          <div class="sm:col-span-5">
+            <label class="block font-bold uppercase text-slate-700 mb-1">Placa *</label>
+            <input type="text" id="vem-placa" required placeholder="QLA-8E90" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 uppercase font-mono font-bold" />
+          </div>
+          <div class="sm:col-span-7">
+            <label class="block font-bold uppercase text-slate-700 mb-1">Chassi *</label>
+            <input type="text" id="vem-chassi" required placeholder="17 dígitos do chassi" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 uppercase font-mono" />
+          </div>
+          <div class="sm:col-span-6">
+            <label class="block font-bold uppercase text-slate-700 mb-1">Tipo de Combustível *</label>
+            <select id="vem-combustivel" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold">
+              <option value="Flex">Flex</option>
+              <option value="Gasolina">Gasolina</option>
+              <option value="Etanol">Etanol</option>
+              <option value="Diesel S10">Diesel S10</option>
+              <option value="Elétrico/Híbrido">Elétrico / Híbrido</option>
+            </select>
+          </div>
+          <div class="sm:col-span-6">
+            <label class="block font-bold uppercase text-slate-700 mb-1">Status *</label>
+            <select id="vem-ativo" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-semibold">
+              <option value="true">Ativo (Sim)</option>
+              <option value="false">Inativo (Não)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
+          <button type="button" onclick="window.closeVehicleEditorModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-semibold text-slate-700">Cancelar</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold">Salvar Veículo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 9: IMPORTAÇÃO EM LOTE VIA CSV / PLANILHA MODELO               -->
+  <!-- ===================================================================== -->
+  <div id="batch-import-modal" class="no-print fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/70 backdrop-blur-xs p-3 sm:p-5">
+    <div class="max-w-2xl mx-auto bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-8">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 id="bim-title" class="font-bold text-sm flex items-center gap-2">
+          <i class="fa-solid fa-file-csv text-amber-300"></i>
+          <span>Importação em Lote</span>
+        </h3>
+        <button type="button" onclick="window.closeBatchImportModal()" class="text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-6 space-y-4 text-xs">
+        <div class="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-950 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="font-extrabold uppercase text-[11px]">Modelo da Entidade (CSV separado por ponto e vírgula ";")</div>
+            <div id="bim-template-preview" class="font-mono text-[10px] text-blue-900 mt-1 break-all"></div>
+          </div>
+          <button type="button" onclick="window.downloadBatchTemplateCSV()" class="px-3 py-2 rounded-xl bg-brand text-white font-bold flex items-center gap-1.5 shrink-0">
+            <i class="fa-solid fa-download"></i> Baixar Planilha Modelo
+          </button>
+        </div>
+
+        <div>
+          <label class="block font-bold uppercase text-slate-700 mb-1">Selecionar Arquivo CSV</label>
+          <input type="file" id="bim-file-input" accept=".csv,text/csv" onchange="window.handleBatchCSVFile(event)" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs" />
+        </div>
+
+        <div>
+          <label class="block font-bold uppercase text-slate-700 mb-1">Ou Cole as Linhas CSV Abaixo</label>
+          <textarea id="bim-csv-text" rows="6" placeholder="Cole aqui as linhas com cabeçalho e dados..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-[11px]"></textarea>
+        </div>
+
+        <div id="bim-result-box" class="hidden p-3 rounded-xl border text-xs"></div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
+          <button type="button" onclick="window.closeBatchImportModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-semibold text-slate-700">Fechar</button>
+          <button type="button" onclick="window.processBatchImport()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Processar Importação</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 10: CONFIRMAÇÃO DE EXCLUSÃO DE REGISTRO (CADASTROS BASE)        -->
+  <!-- ===================================================================== -->
+  <div id="delete-record-modal" class="no-print fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/70 backdrop-blur-xs p-3 sm:p-5">
+    <div class="max-w-md mx-auto bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-10">
+      <div class="px-6 py-4 bg-rose-700 text-white flex items-center justify-between">
+        <h3 class="font-bold text-sm flex items-center gap-2">
+          <i class="fa-solid fa-trash-can"></i>
+          <span>Confirmar Exclusão de Registro</span>
+        </h3>
+        <button type="button" onclick="window.closeDeleteRecordModal()" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-6 space-y-4 text-xs">
+        <p id="drm-message" class="text-slate-700 leading-relaxed"></p>
+        <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-[11px]">
+          Esta ação removerá permanentemente o registro do cadastro base do sistema.
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="window.closeDeleteRecordModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-semibold text-slate-700">Cancelar</button>
+          <button type="button" onclick="window.confirmDeleteRecord()" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold">Sim, Apagar Registro</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 11: CREDENCIAIS INICIAIS DE TESTE                               -->
+  <!-- ===================================================================== -->
+  <div id="credentials-modal" class="no-print fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/70 backdrop-blur-xs p-3 sm:p-5">
+    <div class="max-w-xl mx-auto bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-10">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-bold text-sm flex items-center gap-2">
+          <i class="fa-solid fa-key text-amber-300"></i>
+          <span>Credenciais Iniciais de Homologação</span>
+        </h3>
+        <button type="button" onclick="window.closeCredentialsModal()" class="text-slate-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-6 space-y-4 text-xs">
+        <p class="text-slate-600">Contas iniciais pré-cadastradas para validação dos perfis RBAC (senha padrão inicial: <strong class="font-mono bg-slate-100 px-1.5 py-0.5 rounded">123456</strong>):</p>
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+              <tr>
+                <th class="p-2.5">Perfil</th>
+                <th class="p-2.5">Login</th>
+                <th class="p-2.5">CPF</th>
+                <th class="p-2.5">Senha</th>
+                <th class="p-2.5 text-right">Ação</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 font-mono text-[11px]">
+              <tr>
+                <td class="p-2.5 font-sans font-bold text-brand">Administrador</td>
+                <td class="p-2.5">admin</td>
+                <td class="p-2.5">000.000.000-00</td>
+                <td class="p-2.5">123456</td>
+                <td class="p-2.5 text-right font-sans">
+                  <button type="button" onclick="window.fillLoginUsernameOnly('admin')" class="px-2.5 py-1 rounded-lg bg-brand-soft hover:bg-blue-100 text-brand font-bold">Preencher este usuário</button>
+                </td>
+              </tr>
+              <tr>
+                <td class="p-2.5 font-sans font-bold text-emerald-700">Gestor</td>
+                <td class="p-2.5">gestor</td>
+                <td class="p-2.5">111.222.333-44</td>
+                <td class="p-2.5">123456</td>
+                <td class="p-2.5 text-right font-sans">
+                  <button type="button" onclick="window.fillLoginUsernameOnly('gestor')" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold">Preencher este usuário</button>
+                </td>
+              </tr>
+              <tr>
+                <td class="p-2.5 font-sans font-bold text-indigo-700">Diretoria</td>
+                <td class="p-2.5">rosalvo</td>
+                <td class="p-2.5">555.666.777-88</td>
+                <td class="p-2.5">123456</td>
+                <td class="p-2.5 text-right font-sans">
+                  <button type="button" onclick="window.fillLoginUsernameOnly('rosalvo')" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold">Preencher este usuário</button>
+                </td>
+              </tr>
+              <tr>
+                <td class="p-2.5 font-sans font-bold text-slate-700">Usuário Comum</td>
+                <td class="p-2.5">bernardo</td>
+                <td class="p-2.5">032.751.874-06</td>
+                <td class="p-2.5">123456</td>
+                <td class="p-2.5 text-right font-sans">
+                  <button type="button" onclick="window.fillLoginUsernameOnly('bernardo')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold">Preencher este usuário</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <button type="button" onclick="window.restoreDefaultCredentialsNow()" class="px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 font-bold flex items-center gap-1.5">
+            <i class="fa-solid fa-arrows-rotate"></i>
+            <span>Restaurar Credenciais Padrão</span>
+          </button>
+          <button type="button" onclick="window.closeCredentialsModal()" class="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold">Fechar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 12: CONFIRMAÇÃO DE RESTAURAÇÃO DE FÁBRICA                       -->
+  <!-- ===================================================================== -->
+  <div id="reset-factory-modal" class="no-print fixed inset-0 z-50 hidden overflow-y-auto bg-slate-900/70 backdrop-blur-xs p-3 sm:p-5">
+    <div class="max-w-md mx-auto bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-10">
+      <div class="px-6 py-4 bg-rose-700 text-white flex items-center justify-between">
+        <h3 class="font-bold text-sm flex items-center gap-2"><i class="fa-solid fa-triangle-exclamation"></i> Restaurar Padrão de Fábrica</h3>
+        <button type="button" onclick="window.closeResetFactoryModal()" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-6 space-y-4 text-xs">
+        <p class="text-slate-700">Deseja apagar todas as alterações locais e restaurar os municípios de Alagoas e os dados originais da planilha?</p>
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="window.closeResetFactoryModal()" class="px-4 py-2 rounded-xl border border-slate-300 font-semibold">Cancelar</button>
+          <button type="button" onclick="window.confirmResetFactory()" class="px-5 py-2 rounded-xl bg-rose-600 text-white font-bold">Restaurar Agora</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 3. JAVASCRIPT COMPLETO, AUTÔNOMO E REVISADO (ESCOPO GLOBAL)          -->
+  <!-- ===================================================================== -->
+  <script src="./js/app.js"></script>
+</body>
+</html>
